@@ -41,7 +41,15 @@ Deutschqualität von Gemma und Qwen ist nicht unabhängig belegt (n. v.). Selbst
 | KugelAudio-0-Open (7B) | Fokus Deutsch | nein | n. v. | 24 kHz | ≈ 19 GB VRAM | MIT | Wasserzeichen (AudioSeal) |
 | Fun-CosyVoice3-0.5B | nativ | ja | nein | n. v. | GPU | Apache-2.0 | Installation nur Linux beschrieben |
 
-**Nicht geeignet:** Kokoro (kein Deutsch); Chatterbox (seit August 2026 eingestellt); VibeVoice (TTS-Code entfernt); Zonos (Windows nicht offiziell). Nicht kommerziell nutzbar, also nicht mit dieser AGPL-App ausliefern: XTTS-v2 (CPML), F5-TTS (CC-BY-NC), Fish S2 Pro, Voxtral-4B-TTS, Higgs Audio v3, Gradium Phonon 40m.
+**Nicht geeignet:** Kokoro (kein Deutsch); Chatterbox (seit August 2026 eingestellt); VibeVoice (TTS-Code entfernt); Zonos (Windows nicht offiziell). Nicht kommerziell nutzbar, daher nie Standard: F5-TTS (CC-BY-NC), Fish S2 Pro, Voxtral-4B-TTS, Higgs Audio v3, Gradium Phonon 40m.
+
+## XTTS-v2 als Opt-in für den Privatgebrauch
+
+Entscheidung des Nutzers vom 12.12.2026: XTTS-v2 ([Model Card](https://huggingface.co/coqui/XTTS-v2), Paket `coqui-tts` aus dem gepflegten [Fork von idiap](https://github.com/idiap/coqui-ai-TTS)) kommt als optionales Backend dazu.
+
+- **Stärken:** Deutsch nativ, eingebaute Sprecher, 24 kHz, Windows-Wheels.
+- **Lizenz:** Die Gewichte stehen unter der Coqui Public Model License, also nur nicht-kommerziell, auch für die erzeugten Audiodateien. Privates Vertonen eigener Bücher ist gedeckt, Veröffentlichen mit Einnahmen oder Verkauf nicht. Eine kommerzielle Lizenz gibt es nicht mehr, weil es Coqui nicht mehr gibt.
+- **Umsetzung:** nur mit ausdrücklicher Bestätigung (`BOOK2AUDIO_ACCEPT_NONCOMMERCIAL_LICENSE=1`), eigenes uv-Extra, Hinweis in Ergebnis und Oberfläche, nie Standard.
 
 ## Fallstricke
 

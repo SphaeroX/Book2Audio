@@ -26,7 +26,7 @@ Book2Audio kann optional ganz ohne Cloud laufen. Analyse, Hörbuchfassung, Podca
 - **Drin:**
   - **Einstellungen:**
     - `BOOK2AUDIO_TEXT_BACKEND` = `gemini` | `local`
-    - `BOOK2AUDIO_TTS_BACKEND` = `gemini` | `qwen3-tts` | `piper`
+    - `BOOK2AUDIO_TTS_BACKEND` = `gemini` | `qwen3-tts` | `piper` | `xtts`
     - `BOOK2AUDIO_LOCAL_BASE_URL` (Standard `http://127.0.0.1:11434/v1`)
     - `BOOK2AUDIO_LOCAL_MODEL` (Standard `gemma4:12b`), optional eigenes Vision-Modell
     - Ein `GOOGLE_API_KEY` ist nur Pflicht, wenn ein Gemini-Backend gewählt ist.
@@ -41,6 +41,13 @@ Book2Audio kann optional ganz ohne Cloud laufen. Analyse, Hörbuchfassung, Podca
     - **Piper** (CPU): deutsche Stimmen, z. B. `de_DE-thorsten-high` / `kerstin`.
     - Ausgabe auf 24 kHz mono 16 bit umrechnen; die vom Modell gemeldete Rate lesen.
     - Podcast Runde für Runde mit zwei Stimmen (wie der Ausweichpfad `per_turn`).
+  - **XTTS-v2 als optionales Backend nur für den Privatgebrauch** (Entscheidung des Nutzers vom 12.12.2026):
+    - Gutes Deutsch, eingebaute Sprecherstimmen, 24 kHz, Paket `coqui-tts` (gepflegter Fork von idiap, Windows-Wheels).
+    - Die Gewichte stehen unter der Coqui Public Model License (CPML): nur nicht-kommerziell, auch für die erzeugten Hörbücher. Eine kommerzielle Lizenz ist nicht mehr erhältlich, weil es Coqui nicht mehr gibt.
+    - Nie Standard, nie automatisch gewählt. Zum Einschalten braucht es `BOOK2AUDIO_TTS_BACKEND=xtts` **und** eine ausdrückliche Bestätigung `BOOK2AUDIO_ACCEPT_NONCOMMERCIAL_LICENSE=1`; ohne Bestätigung bricht der Lauf mit einer deutschen Meldung ab, die die Lizenz nennt und verlinkt.
+    - CLI, Ergebnis (`result.json`) und Oberfläche zeigen bei XTTS den Hinweis „Nur für den privaten, nicht-kommerziellen Gebrauch (CPML)“ (beide Wörterbücher).
+    - Eigenes uv-Extra `xtts`, getrennt von `local`, damit niemand die Lizenz unbemerkt installiert. Die Gewichte lädt der Nutzer selbst; das Repository enthält und lädt sie nicht.
+    - Nur eingebaute Sprecher, kein Stimmenklonen.
   - **Stimmenkatalog je TTS-Backend:**
     - Gemini wie bisher; Qwen3-TTS mit seinen Preset-Sprechern; Piper mit den installierten Stimmen.
     - Der Auto-Mode wählt nur aus dem Katalog des aktiven Backends; beim Piper-Backend wird die Stilwahl ignoriert, mit Hinweis.
@@ -56,14 +63,14 @@ Book2Audio kann optional ganz ohne Cloud laufen. Analyse, Hörbuchfassung, Podca
   - Mitliefern oder automatisches Herunterladen von Modellen.
   - Stimmenklonen.
   - Echte Dialog-TTS-Modelle (MOSS-TTSD); höchstens als Notiz für später.
-  - Modelle mit nicht-kommerzieller Lizenz (XTTS-v2, F5-TTS, Fish S2, Voxtral-TTS, Higgs v3, Phonon 40m).
+  - Weitere Modelle mit nicht-kommerzieller Lizenz (F5-TTS, Fish S2, Voxtral-TTS, Higgs v3, Phonon 40m); XTTS-v2 ist die einzige Ausnahme, als Opt-in (siehe oben).
   - vLLM/WSL-Setups.
   - Feinabstimmung von Modellen.
 
 ## Umsetzungsschritte
 
 1. **Research vorab:**
-   - Aktuelle Ollama-Tags, `qwen-tts`- und `piper-tts`-Versionen, Lizenzen der Piper-Stimmen und Python-3.13/Windows-Tauglichkeit prüfen.
+   - Aktuelle Ollama-Tags, `qwen-tts`-, `piper-tts`- und `coqui-tts`-Versionen (Python 3.13, Windows, Liste der eingebauten XTTS-Sprecher, aktueller CPML-Text), Lizenzen der Piper-Stimmen und Python-3.13/Windows-Tauglichkeit prüfen.
    - Ergebnis in `docs/research/local-models.md` nachtragen.
    - Ist eine der Empfehlungen nicht tragfähig, dem Nutzer die Alternative vorlegen.
 2. **Backend-Auswahl:**
@@ -83,6 +90,7 @@ Book2Audio kann optional ganz ohne Cloud laufen. Analyse, Hörbuchfassung, Podca
 - Lokales Text-Backend: Strukturierte Antwort wird geprüft, bei ungültigem JSON genau einmal wiederholt; das Bild wird als Base64 mitgeschickt.
 - Server nicht erreichbar bzw. Modell fehlt ergibt eine deutsche Meldung mit Lösungshinweis, keinen Stacktrace.
 - Kein `GOOGLE_API_KEY` nötig, wenn beide Backends lokal sind; ohne Extra `local` gibt es eine klare Fehlermeldung.
+- XTTS ohne `BOOK2AUDIO_ACCEPT_NONCOMMERCIAL_LICENSE=1` bricht vor dem ersten Aufruf mit Lizenzmeldung ab; mit Bestätigung tragen `result.json` und `/options` den Privatgebrauch-Hinweis; der Auto-Mode wählt XTTS nie von selbst.
 - Piper-Ausgabe 22,05 kHz → 24 kHz mono 16 bit, Dauer bleibt erhalten (±1 Frame); MOSS-artige 48 kHz stereo → 24 kHz mono.
 - Auto-Mode wählt nur Stimmen des aktiven TTS-Backends; der Podcast bekommt zwei verschiedene lokale Stimmen.
 - `/options` und Oberfläche zeigen die aktiven Backends; der englische und der deutsche Text sind vorhanden.
@@ -91,7 +99,7 @@ Book2Audio kann optional ganz ohne Cloud laufen. Analyse, Hörbuchfassung, Podca
 
 - Mit `BOOK2AUDIO_TEXT_BACKEND=local` und `BOOK2AUDIO_TTS_BACKEND=piper` läuft `convert ebook.pdf --max-chars 2500` ohne Internetzugang zu einer abspielbaren MP3 durch (manuell oder per Marker-`local`-Test belegt).
 - `uv run pytest` grün ohne installiertes Extra und ohne laufendes Ollama; `ruff check` sauber.
-- README erklärt Einrichtung, Hardware-Empfehlung und Lizenzhinweise; keine Modellgewichte im Repository.
+- README erklärt Einrichtung, Hardware-Empfehlung und Lizenzhinweise, bei XTTS-v2 deutlich: nur privat, nicht für veröffentlichte oder verkaufte Hörbücher; keine Modellgewichte im Repository.
 
 ## Offene Fragen / Annahmen
 
