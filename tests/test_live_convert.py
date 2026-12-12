@@ -45,6 +45,8 @@ def run(monkeypatch_module: pytest.MonkeyPatch, out: Path) -> str:
         [
             "convert",
             str(SAMPLE),
+            "--max-chars",
+            "2500",  # Task_14: live runs stay short (config.PREVIEW_CHARS)
             "--voice",
             "Rasalgethi",
             "--style",

@@ -75,8 +75,10 @@ def test_default_directories(clean_env: Path):
     assert settings.data_dir == Path("data")
 
 
-def test_max_source_chars_is_2500():
-    assert config.MAX_SOURCE_CHARS == 2500
+def test_there_is_no_fixed_cost_brake_any_more():
+    # Task_14: whole books by default; PREVIEW_CHARS is the size of short trial runs.
+    assert not hasattr(config, "MAX_SOURCE_CHARS")
+    assert config.PREVIEW_CHARS == 2500
 
 
 def test_recommended_model_ids():

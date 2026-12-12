@@ -438,3 +438,113 @@ def test_figure_note_objects_are_accepted_and_irrelevant_ones_ignored():
     assert "b0009" not in prompt
     assert script.source_chars == make_book(with_visuals=True).body_chars + len(chart.explanation)
     assert [s.kind for s in script.segments][3] is SegmentKind.FIGURE
+
+
+# --- whole books: part by part (Task_14) --------------------------------------------------
+
+
+def long_book(chapters: int = 6, paragraphs: int = 4) -> Book:
+    blocks: list = []
+    number = 1
+    for chapter in range(1, chapters + 1):
+        blocks.append(HeadingBlock(id=f"b{number:04d}", text=f"Kapitel {chapter}", level=1))
+        number += 1
+        for paragraph in range(paragraphs):
+            text = f"Kapitel {chapter}, Absatz {paragraph}: " + "Wärme fließt weiter. " * 50
+            blocks.append(ParagraphBlock(id=f"b{number:04d}", text=text))
+            number += 1
+    return Book(
+        title="Kleine Wärmelehre",
+        author="Erika Mustermann",
+        source_format=SourceFormat.PDF,
+        source_name="waerme.pdf",
+        total_chars=1,
+        blocks=blocks,
+    )
+
+
+def script_calls(fake: FakeLLMClient) -> list:
+    return [c for c in fake.calls if c.kwargs.get("schema") is ScriptDraft]
+
+
+def test_long_book_is_rewritten_part_by_part():
+    book = long_book()
+    fake = FakeLLMClient(default_answers=True)
+    done: list[tuple[int, int]] = []
+
+    script = write_audiobook_script(
+        book,
+        PROFILE,
+        client=fake,
+        part_chars=2500,
+        on_part_done=lambda d, t: done.append((d, t)),
+    )
+
+    calls = script_calls(fake)
+    assert len(calls) > 3
+    assert [s.kind for s in script.segments].count(SegmentKind.ANNOUNCEMENT) == 1
+    assert script.segments[0].kind is SegmentKind.ANNOUNCEMENT
+    assert [s.id for s in script.segments] == [
+        f"s{i:03d}" for i in range(1, len(script.segments) + 1)
+    ]
+    covered = [i for s in script.segments for i in s.source_block_ids]
+    assert covered == [b.id for b in book.blocks]
+    assert script.source_chars == book.body_chars
+    assert sorted(done) == [(i, len(calls)) for i in range(1, len(calls) + 1)]
+    first, *rest = sorted(calls, key=lambda c: "Teil 1 von" not in c.prompt)
+    assert "Teil 1 von" in first.prompt
+    assert all("Fortsetzung" in c.prompt for c in rest)
+
+
+def test_continuation_part_must_not_repeat_the_announcement():
+    book = long_book(chapters=2, paragraphs=4)
+    fake = FakeLLMClient(default_answers=True)
+    write_audiobook_script(book, PROFILE, client=fake, part_chars=2500, max_workers=1)
+    answers = [fake_answer for fake_answer in _answers(fake)]
+    second = answers[1]
+    with_announcement = {
+        "segments": [{"kind": "announcement", "text": "Noch einmal.", "source_block_ids": []}]
+        + second["segments"]
+    }
+    replay = FakeLLMClient(
+        structured_responses={ScriptDraft: [answers[0], with_announcement, second, *answers[2:]]}
+    )
+
+    script = write_audiobook_script(book, PROFILE, client=replay, part_chars=2500, max_workers=1)
+
+    assert len(script_calls(replay)) == len(answers) + 1  # one retry for the second part
+    assert "Ansage" in script_calls(replay)[2].prompt
+    assert [s.kind for s in script.segments].count(SegmentKind.ANNOUNCEMENT) == 1
+
+
+def _answers(fake: FakeLLMClient) -> list[dict]:
+    from book2audio.llm.fake_defaults import default_answer
+
+    return [default_answer(ScriptDraft, c.prompt) for c in script_calls(fake)]
+
+
+def test_short_book_prompt_has_no_part_note():
+    fake = FakeLLMClient(default_answers=True)
+
+    write_audiobook_script(make_book(), PROFILE, client=fake)
+
+    (call,) = script_calls(fake)
+    assert "Teil 1 von" not in call.prompt
+    assert "Fortsetzung" not in call.prompt
+
+
+def test_too_long_part_names_the_part():
+    book = long_book(chapters=2, paragraphs=4)
+    fake = FakeLLMClient(default_answers=True)
+    write_audiobook_script(book, PROFILE, client=fake, part_chars=2500, max_workers=1)
+    answers = _answers(fake)
+    bloated = {
+        "segments": [
+            {**s, "text": s["text"] * 3} if s["kind"] == "narration" else s
+            for s in answers[1]["segments"]
+        ]
+    }
+    replay = FakeLLMClient(structured_responses={ScriptDraft: [answers[0], bloated]})
+
+    with pytest.raises(ScriptTooLongError, match=r"Teil 2 von"):
+        write_audiobook_script(book, PROFILE, client=replay, part_chars=2500, max_workers=1)

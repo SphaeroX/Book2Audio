@@ -114,21 +114,31 @@ def test_formats_without_extractor_are_reported_as_unsupported(
 # --- the cost limit -----------------------------------------------------------------------
 
 
-def test_load_book_always_applies_the_limit(tmp_path: Path):
+def test_load_book_reads_the_whole_book_by_default(tmp_path: Path):
     path = build_text_pdf(tmp_path / "lang.pdf", long_paragraphs())
 
     book = load_book(path, tmp_path / "out")
 
-    assert book.total_chars > 3 * config.MAX_SOURCE_CHARS
-    assert book.body_chars <= config.MAX_SOURCE_CHARS
-    assert len(book.body_text()) <= config.MAX_SOURCE_CHARS
+    assert book.body_chars > 3 * config.PREVIEW_CHARS
+    assert book.truncated is False
+    assert book.char_limit is None
+
+
+def test_load_book_applies_an_optional_limit(tmp_path: Path):
+    path = build_text_pdf(tmp_path / "lang.pdf", long_paragraphs())
+
+    book = load_book(path, tmp_path / "out", max_chars=config.PREVIEW_CHARS)
+
+    assert book.total_chars > 3 * config.PREVIEW_CHARS
+    assert book.body_chars <= config.PREVIEW_CHARS
+    assert len(book.body_text()) <= config.PREVIEW_CHARS
     assert book.truncated is True
-    assert book.char_limit == config.MAX_SOURCE_CHARS
+    assert book.char_limit == config.PREVIEW_CHARS
     assert book.body_text().endswith(".")
 
 
 @pytest.mark.parametrize("kind", ["sample", "long", "one_huge_paragraph", "ebook"])
-def test_no_input_yields_more_than_max_source_chars(kind: str, tmp_path: Path):
+def test_no_input_yields_more_than_the_limit(kind: str, tmp_path: Path):
     if kind == "sample":
         path = build_sample_pdf(tmp_path / "s.pdf")
     elif kind == "long":
@@ -140,16 +150,18 @@ def test_no_input_yields_more_than_max_source_chars(kind: str, tmp_path: Path):
             pytest.skip("ebook.pdf liegt nicht vor")
         path = EBOOK
 
-    book = load_book(path, tmp_path / "out")
+    book = load_book(path, tmp_path / "out", max_chars=config.PREVIEW_CHARS)
 
-    assert len(book.body_text()) <= config.MAX_SOURCE_CHARS
+    assert len(book.body_text()) <= config.PREVIEW_CHARS
     assert len(book.visual_blocks()) <= config.MAX_VISUALS
 
 
-def test_load_book_has_no_parameter_to_change_the_limit():
-    params = set(inspect.signature(load_book).parameters)
+def test_load_book_limit_is_keyword_only_and_optional():
+    params = inspect.signature(load_book).parameters
 
-    assert params == {"path", "output_dir"}
+    assert set(params) == {"path", "output_dir", "max_chars"}
+    assert params["max_chars"].kind is inspect.Parameter.KEYWORD_ONLY
+    assert params["max_chars"].default is None
 
 
 # --- image export -------------------------------------------------------------------------
@@ -191,7 +203,7 @@ def test_only_images_of_the_kept_range_are_written(tmp_path: Path):
     doc.saveIncr()
     doc.close()
 
-    book = load_book(path, tmp_path / "out")
+    book = load_book(path, tmp_path / "out", max_chars=config.PREVIEW_CHARS)
 
     assert book.visual_blocks() == []
     assert not (tmp_path / "out" / "images").exists() or not any(
@@ -207,7 +219,7 @@ def ebook(tmp_path_factory: pytest.TempPathFactory) -> tuple[Book, Path]:
     if not EBOOK.exists():
         pytest.skip("ebook.pdf liegt nicht vor")
     out = tmp_path_factory.mktemp("ebook")
-    return load_book(EBOOK, out), out
+    return load_book(EBOOK, out, max_chars=config.PREVIEW_CHARS), out
 
 
 @needs_ebook
@@ -226,7 +238,7 @@ def test_ebook_text_is_limited_and_ends_at_a_boundary(ebook: tuple[Book, Path]):
         full_text = full.book.body_text()
 
     text = book.body_text()
-    assert len(text) <= config.MAX_SOURCE_CHARS
+    assert len(text) <= config.PREVIEW_CHARS
     assert book.truncated is True
     assert book.total_chars == len(full_text) > 50_000
     # Task_04: the window starts at the main text (front matter skipped), not at page 1.

@@ -18,6 +18,7 @@ from book2audio.audio import (
     concat_pcm,
     encode_mp3,
     export_audio,
+    export_parts,
     generate_tone_wav,
     levels,
     longest_silence_s,
@@ -136,3 +137,59 @@ def test_export_audio_writes_requested_format(tmp_path: Path):
     assert read_wav_info(wav.read_bytes()).duration_s == pytest.approx(1.0)
     with pytest.raises(ValueError):
         export_audio(pcm, tmp_path / "a.ogg", "ogg", title=TITLE, author=AUTHOR)
+
+
+# --- streamed export (Task_14) ------------------------------------------------------------
+
+
+def _part_files(tmp_path: Path, parts: list[tuple[bytes, int]]) -> list[tuple[Path, int]]:
+    files = []
+    for index, (pcm, pause) in enumerate(parts):
+        path = tmp_path / f"c{index:03d}.pcm"
+        path.write_bytes(pcm)
+        files.append((path, pause))
+    return files
+
+
+def test_streamed_wav_export_equals_the_export_in_memory(tmp_path: Path):
+    parts = [(tone(1.0), 350), (tone(0.5), 700), (tone(0.7), 0)]
+    expected = tmp_path / "memory.wav"
+    export_audio(
+        concat_pcm(parts, lead_in_ms=300, tail_ms=800), expected, "wav", title=TITLE, author=AUTHOR
+    )
+
+    target = tmp_path / "streamed.wav"
+    duration = export_parts(
+        _part_files(tmp_path, parts),
+        target,
+        "wav",
+        lead_in_ms=300,
+        tail_ms=800,
+        title=TITLE,
+        author=AUTHOR,
+    )
+
+    assert target.read_bytes() == expected.read_bytes()
+    assert duration == pytest.approx(read_wav_info(expected.read_bytes()).duration_s)
+
+
+def test_streamed_mp3_export_equals_the_export_in_memory(tmp_path: Path):
+    loud = wav_frames(generate_tone_wav(1.0, amplitude=0.99))
+    parts = [(tone(1.0), 350), (loud, 700), (tone(0.7), 0)]
+    expected = tmp_path / "memory.mp3"
+    export_audio(
+        concat_pcm(parts, lead_in_ms=300, tail_ms=800), expected, "mp3", title=TITLE, author=AUTHOR
+    )
+
+    target = tmp_path / "streamed.mp3"
+    export_parts(
+        _part_files(tmp_path, parts),
+        target,
+        "mp3",
+        lead_in_ms=300,
+        tail_ms=800,
+        title=TITLE,
+        author=AUTHOR,
+    )
+
+    assert target.read_bytes() == expected.read_bytes()

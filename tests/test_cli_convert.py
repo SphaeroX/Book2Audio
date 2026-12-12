@@ -105,3 +105,24 @@ def test_voices_lists_catalog_with_properties(clean_env: Path):
         assert preset.id in result.output
     assert "200 Zeichen" in result.output
     assert "Standard" in result.output
+
+
+def test_convert_max_chars_limits_the_run(clean_env: Path, monkeypatch: pytest.MonkeyPatch):
+    # Task_14: whole books by default, `--max-chars` for a short trial run.
+    long_pdf = build_text_pdf(clean_env / "lang.pdf", PARAGRAPHS * 20, title="Kleine Wärmelehre")
+    fake = FakeLLMClient(default_answers=True)
+    monkeypatch.setattr(cli, "build_llm_client", lambda settings: fake)
+
+    result = runner.invoke(
+        cli.app, ["convert", str(long_pdf), "--max-chars", "800", "--out", str(clean_env / "o")]
+    )
+
+    assert result.exit_code == 0, result.output
+    converted = ConversionResult.load(clean_env / "o" / "result.json")
+    assert converted.processed_chars <= 800 < converted.total_chars
+
+
+def test_script_accepts_max_chars():
+    result = runner.invoke(cli.app, ["script", "--help"])
+
+    assert "--max-chars" in result.output

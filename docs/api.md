@@ -6,7 +6,7 @@ Lokale HTTP-API unter `/api`, seit Task_10. Start: `uv run book2audio serve [--p
 
 - **Fehlerformat:** immer JSON `{"detail": "<deutsche Meldung>", "code": "<id>"}`. Die Oberfläche übersetzt auf Englisch anhand von `code` (seit Task_13); der `code` ist deshalb stabil zu halten. Nie ein Stacktrace, nie der API-Schlüssel (wird in gespeicherten Meldungen und im Protokoll durch `***` ersetzt).
 - **IDs:** Upload- und Job-IDs sind 32 Hex-Zeichen (`uuid4().hex`). Alles andere ergibt 404.
-- **Kostenbremse:** Es gibt keinen Parameter für die Zeichengrenze; jede Verarbeitung nutzt `MAX_SOURCE_CHARS` = 2.500. Unbekannte Formularfelder werden ignoriert.
+- **Umfang:** Standardmäßig wird das ganze Buch verarbeitet (seit Task_14). Das optionale Formularfeld `max_chars` (ganze Zahl ≥ 1, leer = ganzes Buch) begrenzt einen Lauf auf die ersten N Zeichen Fließtext; ohne Feld gilt `BOOK2AUDIO_MAX_CHARS` des Servers, falls gesetzt. Ungültige Werte → 422 („Ungültige Zeichengrenze …“). Unbekannte Formularfelder werden ignoriert.
 - **Daten:** Uploads unter `<BOOK2AUDIO_DATA_DIR>/uploads/<id>/`, Jobs unter `<BOOK2AUDIO_DATA_DIR>/jobs/<id>/` (Standard `data/`, von Git ignoriert). Nur im Speicher verwaltet; beim Serverstart werden Ordner früherer Läufe (nur ID-förmige Namen) gelöscht.
 - **Fake-Betrieb:** `BOOK2AUDIO_FAKE_LLM=1` → keine Gemini-Aufrufe, plausible Standardantworten und Testton, kompletter Lauf in beiden Modi in wenigen Sekunden.
 
@@ -41,7 +41,7 @@ Lokale HTTP-API unter `/api`, seit Task_10. Start: `uv run book2audio serve [--p
 
 ### `GET /api/options`
 
-`max_source_chars` (2500), `max_upload_bytes`, `accepted_extensions`, `modes` (`[{id: audiobook, label: Hörbuch}, {id: podcast, label: Podcast}]`), `default_mode`, `formats` (mp3/wav), `default_format`, `auto` (`{default: true, description}` – **Auto-Mode ist der Standard**), `voices` (Katalog: `id`, `name`, `gender`, `pitch`, `persona`, `description`, `language`, `source`, `recommended` – Liste der Modi `audiobook`/`podcast`, in denen die Oberfläche die Stimme vor „Alle Stimmen anzeigen“ zeigt, sonst leer; seit Task_12), `styles` (`id`, `label`, `description`, `instruction`), `manual_defaults` (`{voice: Kore, style: warm-erzählend}` = Vorauswahl, wenn der Nutzer den Auto-Mode ausschaltet), `max_style_chars` (200), `steps` (`id`, `label`, `weight`), `segment_labels`, `figure_category_labels`, `role_labels` (host → Gastgeber, expert → Fachperson), `fake_mode`.
+`max_upload_bytes`, `accepted_extensions`, `modes` (`[{id: audiobook, label: Hörbuch}, {id: podcast, label: Podcast}]`), `default_mode`, `formats` (mp3/wav), `default_format`, `auto` (`{default: true, description}` – **Auto-Mode ist der Standard**), `voices` (Katalog: `id`, `name`, `gender`, `pitch`, `persona`, `description`, `language`, `source`, `recommended` – Liste der Modi `audiobook`/`podcast`, in denen die Oberfläche die Stimme vor „Alle Stimmen anzeigen“ zeigt, sonst leer; seit Task_12), `styles` (`id`, `label`, `description`, `instruction`), `manual_defaults` (`{voice: Kore, style: warm-erzählend}` = Vorauswahl, wenn der Nutzer den Auto-Mode ausschaltet), `max_style_chars` (200), `steps` (`id`, `label`, `weight`), `segment_labels`, `figure_category_labels`, `role_labels` (host → Gastgeber, expert → Fachperson), `fake_mode`.
 
 ### `POST /api/uploads`
 
@@ -51,12 +51,12 @@ Multipart-Feld `file`. Antwort (201):
 {"upload_id": "…", "file_name": "Mein-Buch.pdf", "format": "pdf", "format_label": "PDF",
  "bytes": 123456, "created_at": "…",
  "book": {"title": "…", "author": "…", "language": "de", "source_format": "pdf",
-          "total_chars": 99815, "body_chars": 2418, "max_source_chars": 2500, "truncated": true,
+          "total_chars": 99815, "body_chars": 97120, "truncated": false,
           "main_text_start": "Vorwort", "front_matter_skipped": true, "front_matter_chars": 2532,
           "figures": 0}}
 ```
 
-Für „Verarbeitet werden 2.500 von N Zeichen“: `book.body_chars` von `book.total_chars`. Der Dateiname wird bereinigt (nur Name ohne Verzeichnis, harmlose Zeichen, ≤ 80 Zeichen) und nie als Pfad verwendet.
+`book.body_chars` ist der Fließtext ohne Titelei (das, was ohne `max_chars` verarbeitet wird), `book.total_chars` der ganze Text. Der Dateiname wird bereinigt (nur Name ohne Verzeichnis, harmlose Zeichen, ≤ 80 Zeichen) und nie als Pfad verwendet.
 
 ### `POST /api/jobs`
 

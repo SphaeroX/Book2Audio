@@ -133,11 +133,12 @@ def interpret_figures(
     *,
     client: LLMClient,
     output_dir: Path,
-    max_visuals: int = config.MAX_VISUALS,
+    max_visuals: int | None = config.MAX_VISUALS,
     max_edge: int = config.MAX_IMAGE_EDGE_PX,
     on_failure: Callable[[str, FigureError], None] | None = None,
 ) -> list[FigureNote]:
-    """Interpret the figures and tables of `book` (one vision call each, at most `max_visuals`).
+    """Interpret the figures and tables of `book` (one vision call each, at most `max_visuals`;
+    `None` = all of them, as for whole books since Task_14).
 
     Image paths are resolved relative to `output_dir` (where `load_book` wrote them). Blocks
     without a usable image are interpreted from their cells (tables) or skipped (figures).
@@ -148,7 +149,7 @@ def interpret_figures(
     notes: list[FigureNote] = []
     attempted = 0
     for block in book.visual_blocks():
-        if attempted >= max_visuals:
+        if max_visuals is not None and attempted >= max_visuals:
             logger.info(
                 "Figure %s skipped: cap of %d visuals per run reached", block.id, max_visuals
             )
@@ -172,7 +173,7 @@ def interpret_figures(
 
 
 def build_figure_report(
-    book: Book, notes: Iterable[FigureNote], *, max_visuals: int = config.MAX_VISUALS
+    book: Book, notes: Iterable[FigureNote], *, max_visuals: int | None = config.MAX_VISUALS
 ) -> FigureReport:
     """Summary for `figures.json`: notes, number of images sent, skipped blocks."""
     notes = list(notes)

@@ -25,6 +25,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from book2audio import config
+from book2audio.parts import CONTINUATION_MARKER
 from book2audio.voices import get_voice
 
 FAKE_REASON = (
@@ -136,9 +137,11 @@ def _profile(prompt: str) -> dict[str, Any]:
 
 def _script(prompt: str) -> dict[str, Any]:
     title, author = _title_author(prompt)
-    segments: list[dict[str, Any]] = [
-        {"kind": "announcement", "text": f"{_byline(title, author)}.", "source_block_ids": []}
-    ]
+    segments: list[dict[str, Any]] = []
+    if CONTINUATION_MARKER not in prompt:  # parts after the first have no announcement
+        segments.append(
+            {"kind": "announcement", "text": f"{_byline(title, author)}.", "source_block_ids": []}
+        )
     for block_id, kind, text in _blocks(prompt):
         segment_kind = {"heading": "transition", "paragraph": "narration"}.get(kind, kind)
         segments.append({"kind": segment_kind, "text": text, "source_block_ids": [block_id]})
@@ -151,10 +154,14 @@ def _dialogue(prompt: str) -> dict[str, Any]:
     def turn(speaker: str, text: str, ids: list[str] | None = None) -> dict[str, Any]:
         return {"speaker": speaker, "text": text, "style": "", "source_block_ids": ids or []}
 
-    turns = [
-        turn("host", f"Willkommen! Heute sprechen wir über {_byline(title, author)}."),
-        turn("expert", "Danke für die Einladung, ich erzähle gern davon."),
-    ]
+    turns = (
+        [turn("host", "Weiter im Gespräch."), turn("expert", "Gern, es geht so weiter.")]
+        if CONTINUATION_MARKER in prompt  # parts after the first: no greeting
+        else [
+            turn("host", f"Willkommen! Heute sprechen wir über {_byline(title, author)}."),
+            turn("expert", "Danke für die Einladung, ich erzähle gern davon."),
+        ]
+    )
     headings: list[tuple[str, str]] = []
     for block_id, kind, text in _blocks(prompt):
         if kind == "heading":

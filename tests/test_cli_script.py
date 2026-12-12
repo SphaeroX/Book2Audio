@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from book2audio import cli
+from book2audio import cli, config
 from book2audio.extract import load_book
 from book2audio.figures import FigureAnalysis
 from book2audio.llm import FakeLLMClient, GeminiInvalidResponseError
@@ -237,14 +237,17 @@ def test_script_on_sample_pdf_sends_no_image_and_writes_empty_figures_json(
     sample = PROJECT_ROOT / "ebook.pdf"
     if not sample.is_file():
         pytest.skip("ebook.pdf fehlt.")
-    book = load_book(sample, clean_env / "probe")
+    # The opening window of the sample book has no figure (whole book: see Task_14).
+    book = load_book(sample, clean_env / "probe", max_chars=config.PREVIEW_CHARS)
     fake = FakeLLMClient(
         structured_responses={BookProfile: PROFILE, ScriptDraft: answers_for(book)}
     )
     install_fake(monkeypatch, fake)
     out = clean_env / "ebook"
 
-    result = runner.invoke(cli.app, ["script", str(sample), "--out", str(out)])
+    result = runner.invoke(
+        cli.app, ["script", str(sample), "--out", str(out), "--max-chars", "2500"]
+    )
 
     assert result.exit_code == 0, result.output
     assert [c.kwargs["schema"] for c in fake.calls] == [BookProfile, ScriptDraft]

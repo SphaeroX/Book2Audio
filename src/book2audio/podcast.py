@@ -1,4 +1,4 @@
-"""Podcast script: the limited book content as a conversation of two speakers (Task_09).
+"""Podcast script: the book content as a conversation of two speakers (Task_09, Task_14).
 
 `write_podcast_script(book, profile, figure_notes, *, client, speakers)` asks Gemini
 (`MODEL_TEXT`, one structured call plus at most one retry) for a dialogue between a host
@@ -18,11 +18,14 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Mapping, Sequence
+import threading
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
 
 from book2audio import config
+from book2audio.cancel import raise_if_cancelled
 from book2audio.llm import (
     GeminiInvalidResponseError,
     InvalidAnswerError,
@@ -42,6 +45,7 @@ from book2audio.models import (
     PodcastTurn,
     SpeakerRole,
 )
+from book2audio.parts import CONTINUATION_MARKER, run_parts, split_into_parts
 from book2audio.prompts import load_prompt, render_prompt
 from book2audio.rewrite import (
     ScriptError,
@@ -131,6 +135,13 @@ def podcast_speakers(
     ]
 
 
+@dataclass
+class _Part:
+    turns: list[DraftTurn]
+    max_chars: int
+    warnings: list[str]
+
+
 def write_podcast_script(
     book: Book,
     profile: BookProfile,
@@ -141,27 +152,120 @@ def write_podcast_script(
     max_ratio: float = config.MAX_SCRIPT_RATIO,
     hard_ratio: float | None = None,
     min_ratio: float = PODCAST_MIN_RATIO,
+    part_chars: int = config.SCRIPT_PART_CHARS,
+    max_workers: int = config.SCRIPT_MAX_WORKERS,
+    on_part_done: Callable[[int, int], None] | None = None,
+    cancel: threading.Event | None = None,
 ) -> PodcastScript:
     """Turn the book text (plus figure explanations) into a two-speaker dialogue.
 
     `speakers` are host and expert (default: `podcast_speakers(profile.language)`); their
     names appear in the prompt and in the script. Length limits refer to the body text plus
-    all explanations, as in `rewrite.write_audiobook_script`.
+    all explanations, as in `rewrite.write_audiobook_script`. Whole books (Task_14) are
+    written part by part like the audiobook script: the greeting belongs to the first part,
+    the farewell to the last; the parts in between continue the conversation.
     """
     if hard_ratio is None:
         hard_ratio = round(max_ratio * config.HARD_SCRIPT_RATIO / config.MAX_SCRIPT_RATIO, 6)
     hard_ratio = max(hard_ratio, max_ratio)
     cast = list(speakers or podcast_speakers(profile.language))
-    by_role = {speaker.role: speaker for speaker in cast}
     notes, details = check_notes(book, figure_notes or {})
     if not book.text_blocks() and not notes:
         raise PodcastError("Podcast nicht möglich: Das Buch enthält keinen Fließtext.")
+    parts = split_into_parts(book, notes, part_chars)
+    total = len(parts)
+
+    def write(index: int, part: Book) -> _Part:
+        raise_if_cancelled(cancel)
+        ids = {block.id for block in part.blocks}
+        return _write_part(
+            part,
+            profile,
+            {k: v for k, v in notes.items() if k in ids},
+            {k: v for k, v in details.items() if k in ids},
+            cast,
+            client=client,
+            number=index + 1,
+            total=total,
+            max_ratio=max_ratio,
+            min_ratio=min_ratio,
+            hard_ratio=hard_ratio,
+        )
+
+    results = run_parts(parts, write, max_workers=max_workers, on_done=on_part_done)
+    drafts = [turn for result in results for turn in result.turns]
+    turns = [
+        PodcastTurn(
+            id=f"t{index:03d}",
+            speaker=turn.speaker,
+            text=strip_edge_pauses(turn.text),
+            style=turn.style.strip() or None,
+            source_block_ids=list(turn.source_block_ids),
+        )
+        for index, turn in enumerate(drafts, start=1)
+    ]
+    script = PodcastScript(
+        title=book.title,
+        author=book.author,
+        language=profile.language,
+        source_name=book.source_name,
+        source_chars=book.body_chars + sum(len(note) for note in notes.values()),
+        max_chars=sum(result.max_chars for result in results),
+        speakers=cast,
+        turns=turns,
+    )
+    length_warnings = [warning for result in results for warning in result.warnings]
+    script.warnings = length_warnings + text_warnings(script.full_text())
+    for warning in script.warnings:
+        logger.warning("Podcast hint: %s", warning)
+    return script
+
+
+def podcast_part_note(number: int, total: int) -> str:
+    """Prompt addition for whole books (empty for a book that fits into one call)."""
+    if total == 1:
+        return ""
+    if number == 1:
+        return (
+            f"\n\nTeil 1 von {total}: Das Buch wird in {total} Teilen besprochen. Begrüßung wie "
+            "üblich, aber noch kein Abschluss und keine Verabschiedung – das Gespräch geht im "
+            "nächsten Teil weiter."
+        )
+    ending = (
+        "Am Ende dieses letzten Teils folgt der Abschluss mit Verabschiedung."
+        if number == total
+        else "Noch kein Abschluss und keine Verabschiedung – das Gespräch geht weiter."
+    )
+    return (
+        f"\n\nTeil {number} von {total} {CONTINUATION_MARKER}: Dieser Teil setzt ein laufendes "
+        f"Gespräch fort. Keine Begrüßung, keine erneute Vorstellung; das Gespräch geht direkt "
+        f"mit dem ersten Block weiter. {ending}"
+    )
+
+
+def _write_part(
+    book: Book,
+    profile: BookProfile,
+    notes: Mapping[str, str],
+    details: Mapping[str, FigureNote],
+    cast: Sequence[PodcastSpeaker],
+    *,
+    client: LLMClient,
+    number: int,
+    total: int,
+    max_ratio: float,
+    min_ratio: float,
+    hard_ratio: float,
+) -> _Part:
+    where = f"Teil {number} von {total}: " if total > 1 else ""
+    by_role = {speaker.role: speaker for speaker in cast}
     source_chars = book.body_chars + sum(len(note) for note in notes.values())
     max_chars = int(source_chars * max_ratio)
     hard_chars = int(source_chars * hard_ratio)
     min_chars = int(source_chars * min_ratio)
     known = _known_ids(book, notes)
     required = _required_ids(book, notes)
+    greeting = number == 1
 
     prompt = render_prompt(
         "podcast",
@@ -180,13 +284,16 @@ def write_podcast_script(
         max_chars=max_chars,
         min_chars=min_chars,
         min_turns=MIN_PODCAST_TURNS,
+        part_note=podcast_part_note(number, total),
         blocks=render_blocks(book, notes, details),
     )
 
     def validate(draft: PodcastDraft) -> None:
-        _validate_draft(draft, book, known, required, max_chars, min_chars, max_ratio)
+        _validate_draft(
+            draft, book, known, required, max_chars, min_chars, max_ratio, greeting=greeting
+        )
 
-    length_warnings: list[str] = []
+    warnings: list[str] = []
     try:
         draft = generate_validated(
             client,
@@ -200,47 +307,24 @@ def write_podcast_script(
         percent = round(exc.length / source_chars * 100)
         if exc.length > hard_chars:
             raise PodcastTooLongError(
-                f"Das Podcast-Skript ist zu lang geblieben: {exc.length} Zeichen sind {percent} % "
-                f"der Quelle mit {source_chars} Zeichen (Zielwert {round(max_ratio * 100)} %, "
-                f"harte Grenze {round(hard_ratio * 100)} % = {hard_chars} Zeichen)."
+                f"{where}Das Podcast-Skript ist zu lang geblieben: {exc.length} Zeichen sind "
+                f"{percent} % der Quelle mit {source_chars} Zeichen (Zielwert "
+                f"{round(max_ratio * 100)} %, harte Grenze {round(hard_ratio * 100)} % = "
+                f"{hard_chars} Zeichen)."
             ) from exc
         draft = exc.draft
-        length_warnings.append(
-            f"Das Podcast-Skript ist mit {exc.length} Zeichen länger als der Zielwert "
+        warnings.append(
+            f"{where}Das Podcast-Skript ist mit {exc.length} Zeichen länger als der Zielwert "
             f"({percent} % der Quelle statt höchstens {round(max_ratio * 100)} %); akzeptiert "
             f"bis {round(hard_ratio * 100)} %."
         )
         logger.warning("Podcast above target length accepted: %d of %d", exc.length, max_chars)
     except GeminiInvalidResponseError as exc:
         raise PodcastError(
-            f"Das Podcast-Skript ist fehlgeschlagen: Gemini hat zweimal keine gültige Antwort "
-            f"geliefert ({exc})"
+            f"{where}Das Podcast-Skript ist fehlgeschlagen: Gemini hat zweimal keine gültige "
+            f"Antwort geliefert ({exc})"
         ) from exc
-
-    turns = [
-        PodcastTurn(
-            id=f"t{index:03d}",
-            speaker=turn.speaker,
-            text=strip_edge_pauses(turn.text),
-            style=turn.style.strip() or None,
-            source_block_ids=list(turn.source_block_ids),
-        )
-        for index, turn in enumerate(draft.turns, start=1)
-    ]
-    script = PodcastScript(
-        title=book.title,
-        author=book.author,
-        language=profile.language,
-        source_name=book.source_name,
-        source_chars=source_chars,
-        max_chars=max_chars,
-        speakers=cast,
-        turns=turns,
-    )
-    script.warnings = length_warnings + text_warnings(script.full_text())
-    for warning in script.warnings:
-        logger.warning("Podcast hint: %s", warning)
-    return script
+    return _Part(list(draft.turns), max_chars, warnings)
 
 
 # --- helpers -----------------------------------------------------------------------------
@@ -288,6 +372,8 @@ def _validate_draft(
     max_chars: int,
     min_chars: int,
     max_ratio: float,
+    *,
+    greeting: bool = True,
 ) -> None:
     turns = draft.turns
     host, expert = ROLE_LABELS[SpeakerRole.HOST], ROLE_LABELS[SpeakerRole.EXPERT]
@@ -297,7 +383,7 @@ def _validate_draft(
             f"Der Dialog hat {len(turns)} Sprecherrunden, nötig sind mindestens "
             f"{MIN_PODCAST_TURNS}."
         )
-    if turns and turns[0].speaker is not SpeakerRole.HOST:
+    if greeting and turns and turns[0].speaker is not SpeakerRole.HOST:
         problems.append(f"Die erste Runde muss der {host} (host) sprechen: die Begrüßung.")
     if {turn.speaker for turn in turns} != {SpeakerRole.HOST, SpeakerRole.EXPERT}:
         problems.append(f"Im Dialog müssen beide Sprecher vorkommen ({host} und {expert}).")
@@ -336,8 +422,9 @@ def _validate_draft(
             "Diese Blöcke kommen im Dialog nicht vor (kein source_block_ids-Verweis): "
             f"{', '.join(missing)}. Jeder Absatz und jede erklärte Abbildung gehört ins Gespräch."
         )
-    greeting = " ".join(turn.text for turn in turns[:_GREETING_TURNS])
-    problems += _names_book(greeting, book)
+    if greeting:
+        opening = " ".join(turn.text for turn in turns[:_GREETING_TURNS])
+        problems += _names_book(opening, book)
 
     length = len(SCRIPT_SEPARATOR.join(strip_edge_pauses(turn.text) for turn in turns))
     if length < min_chars:

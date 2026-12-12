@@ -44,7 +44,9 @@ def test_inspect_reports_truncation(clean_env: Path, tmp_path: Path):
     paragraphs = [f"Absatz {i}. " + "Ein ganz normaler Satz. " * 12 for i in range(40)]
     pdf = build_text_pdf(tmp_path / "lang.pdf", paragraphs)
 
-    result = runner.invoke(cli.app, ["inspect", str(pdf), "--out", str(tmp_path / "o")])
+    result = runner.invoke(
+        cli.app, ["inspect", str(pdf), "--out", str(tmp_path / "o"), "--max-chars", "2500"]
+    )
 
     assert result.exit_code == 0, result.output
     assert "gekürzt" in result.output
@@ -62,9 +64,11 @@ def test_inspect_reports_errors_in_german(clean_env: Path, tmp_path: Path):
     assert "Traceback" not in result.output
 
 
-def test_inspect_has_no_option_to_raise_the_limit():
-    result = runner.invoke(cli.app, ["inspect", "--help"])
+def test_inspect_reads_the_whole_book_without_max_chars(clean_env: Path, tmp_path: Path):
+    paragraphs = [f"Absatz {i}. " + "Ein ganz normaler Satz. " * 12 for i in range(40)]
+    pdf = build_text_pdf(tmp_path / "lang.pdf", paragraphs)
 
-    assert result.exit_code == 0
-    for word in ("--max", "--limit", "--chars", "--all"):
-        assert word not in result.output
+    result = runner.invoke(cli.app, ["inspect", str(pdf), "--out", str(tmp_path / "o")])
+
+    assert result.exit_code == 0, result.output
+    assert "gekürzt" not in result.output

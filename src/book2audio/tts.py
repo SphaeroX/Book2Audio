@@ -297,13 +297,15 @@ def synthesize_chunks(
     max_workers: int = config.TTS_MAX_WORKERS,
     cancel: threading.Event | None = None,
     on_chunk_done: Callable[[int, int], None] | None = None,
+    on_audio: Callable[[ChunkAudio], None] | None = None,
 ) -> list[ChunkAudio]:
     """Synthesize all chunks (at most `max_workers` at once); result in chunk order.
 
-    Every request uses the same `voice` and `style`. `on_chunk_done(done, total)` is called
-    in the calling thread after each finished chunk. Errors of the wrapper (`GeminiError`)
-    propagate unchanged; `TTSError` if an answer stays implausible; `CancelledError` if
-    `cancel` is set (checked before every request).
+    Every request uses the same `voice` and `style`. `on_audio(audio)` and then
+    `on_chunk_done(done, total)` are called in the calling thread after each finished chunk
+    (`on_audio` may store the audio and empty `wav`/`pcm` to free memory, Task_14). Errors
+    of the wrapper (`GeminiError`) propagate unchanged; `TTSError` if an answer stays
+    implausible; `CancelledError` if `cancel` is set (checked before every request).
     """
     raise_if_cancelled(cancel)
     stop = threading.Event()
@@ -318,6 +320,8 @@ def synthesize_chunks(
             for future in as_completed(futures):
                 audio = future.result()
                 results[audio.chunk.id] = audio
+                if on_audio is not None:
+                    on_audio(audio)
                 if on_chunk_done is not None:
                     on_chunk_done(len(results), len(chunks))
         except BaseException:
@@ -448,6 +452,7 @@ def synthesize_script(
     max_workers: int = config.TTS_MAX_WORKERS,
     cancel: threading.Event | None = None,
     on_chunk_done: Callable[[int, int], None] | None = None,
+    on_audio: Callable[[ChunkAudio], None] | None = None,
 ) -> SpeechResult:
     """Resolve voice and style (preset ID or free text), split and synthesize the script."""
     resolved_voice = resolve_voice(voice)
@@ -461,6 +466,7 @@ def synthesize_script(
         max_workers=max_workers,
         cancel=cancel,
         on_chunk_done=on_chunk_done,
+        on_audio=on_audio,
     )
     return SpeechResult(voice=resolved_voice, style=resolved_style, audio=audio)
 
@@ -665,6 +671,7 @@ def synthesize_dialogue_chunks(
     max_workers: int = config.TTS_MAX_WORKERS,
     cancel: threading.Event | None = None,
     on_chunk_done: Callable[[int, int], None] | None = None,
+    on_audio: Callable[[DialogueAudio], None] | None = None,
 ) -> list[DialogueAudio]:
     """Synthesize all dialogue requests (at most `max_workers` at once), in chunk order.
 
@@ -685,6 +692,8 @@ def synthesize_dialogue_chunks(
             for future in as_completed(futures):
                 audio = future.result()
                 results[audio.chunk.id] = audio
+                if on_audio is not None:
+                    on_audio(audio)
                 if on_chunk_done is not None:
                     on_chunk_done(len(results), len(chunks))
         except BaseException:
@@ -738,6 +747,7 @@ def synthesize_podcast(
     max_workers: int = config.TTS_MAX_WORKERS,
     cancel: threading.Event | None = None,
     on_chunk_done: Callable[[int, int], None] | None = None,
+    on_audio: Callable[[DialogueAudio], None] | None = None,
 ) -> PodcastSpeech:
     """Resolve both voices and the style, split the dialogue and synthesize it."""
     resolved = resolve_podcast_voices(voices)
@@ -751,5 +761,6 @@ def synthesize_podcast(
         max_workers=max_workers,
         cancel=cancel,
         on_chunk_done=on_chunk_done,
+        on_audio=on_audio,
     )
     return PodcastSpeech(voices=speakers, voice_objects=resolved, style=resolved_style, audio=audio)

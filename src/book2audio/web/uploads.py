@@ -3,7 +3,7 @@
 Every upload gets its own folder `<data>/uploads/<id>/` with a random 32-hex ID; the file is
 stored under a sanitized name derived from the original (never used as a path). The book is
 read once with `load_book` (the only way in, with the cost brake) to report title, author
-and character counts before a job starts ("Verarbeitet werden 2.500 von N Zeichen").
+and character counts before a job starts ("Verarbeitet werden N von M Zeichen").
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from typing import BinaryIO
 
 from pydantic import BaseModel
 
-from book2audio.config import MAX_SOURCE_CHARS, MAX_UPLOAD_BYTES
+from book2audio.config import MAX_UPLOAD_BYTES
 from book2audio.extract import ExtractionError, load_book
 from book2audio.models import Book, FigureBlock, TableBlock
 
@@ -72,7 +72,6 @@ class BookSummary(BaseModel):
     source_format: str
     total_chars: int
     body_chars: int
-    max_source_chars: int
     truncated: bool
     main_text_start: str | None
     front_matter_skipped: bool
@@ -88,7 +87,6 @@ class BookSummary(BaseModel):
             source_format=str(book.source_format),
             total_chars=book.total_chars,
             body_chars=book.body_chars,
-            max_source_chars=MAX_SOURCE_CHARS,
             truncated=book.truncated,
             main_text_start=book.main_text_start,
             front_matter_skipped=book.front_matter_skipped,

@@ -13,10 +13,12 @@ import math
 import struct
 import wave
 from array import array
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import lameenc
+import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -258,17 +260,29 @@ def id3v2_tag(title: str | None, author: str | None) -> bytes:
 MP3_MAX_PEAK_DBFS = -3.0
 
 
+def pcm_peak(pcm: bytes) -> int:
+    """Largest absolute sample value of 16-bit PCM (0 for silence or no data)."""
+    samples = _samples(pcm)
+    return max(abs(min(samples)), max(samples)) if samples else 0
+
+
+def headroom_gain(peak: int, max_peak_dbfs: float = MP3_MAX_PEAK_DBFS) -> float:
+    """Gain that brings `peak` down to `max_peak_dbfs`; 1.0 if it is already quiet enough."""
+    limit = 32768.0 * 10 ** (max_peak_dbfs / 20)
+    return 1.0 if peak <= limit else limit / peak
+
+
+def apply_gain(pcm: bytes, gain: float) -> bytes:
+    """Scale 16-bit PCM by `gain` (rounded half to even, like Python's round)."""
+    if gain == 1.0 or not pcm:
+        return pcm
+    samples = np.frombuffer(pcm, dtype="<i2").astype(np.float64)
+    return np.rint(samples * gain).astype("<i2").tobytes()
+
+
 def with_headroom(pcm: bytes, max_peak_dbfs: float = MP3_MAX_PEAK_DBFS) -> bytes:
     """Attenuate PCM so its peak is at most `max_peak_dbfs`; quieter PCM is returned unchanged."""
-    samples = _samples(pcm)
-    if not samples:
-        return pcm
-    peak = max(abs(min(samples)), max(samples))
-    limit = 32768.0 * 10 ** (max_peak_dbfs / 20)
-    if peak <= limit:
-        return pcm
-    gain = limit / peak
-    return array("h", (int(round(x * gain)) for x in samples)).tobytes()
+    return apply_gain(pcm, headroom_gain(pcm_peak(pcm), max_peak_dbfs))
 
 
 def encode_mp3(
@@ -308,3 +322,67 @@ def export_audio(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     return path
+
+
+# --- streamed export (Task_14) ----------------------------------------------------------------
+
+
+def export_parts(
+    parts: Sequence[tuple[Path, int]],
+    path: Path,
+    fmt: str,
+    *,
+    lead_in_ms: int = 0,
+    tail_ms: int = 0,
+    title: str | None = None,
+    author: str | None = None,
+    bitrate_kbps: int = 64,
+) -> float:
+    """Write the audio of PCM part files without holding the whole book in memory.
+
+    `parts` are (file with 16-bit PCM, pause after it in ms), in order. The result is the
+    same as `export_audio(concat_pcm(...))`: for MP3 the headroom gain is found over all
+    parts first and the encoder is fed part by part; WAV is written part by part and gets
+    its LIST/INFO chunk at the end. Returns the duration in seconds.
+    """
+    if fmt not in ("mp3", "wav"):
+        raise ValueError(f"Unbekanntes Ausgabeformat: {fmt}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    def pieces() -> Iterator[bytes]:
+        yield silence_pcm(lead_in_ms)
+        for part, pause_ms in parts:
+            yield part.read_bytes()
+            yield silence_pcm(pause_ms)
+        yield silence_pcm(tail_ms)
+
+    total = 0
+    if fmt == "wav":
+        with wave.open(str(path), "wb") as w:
+            w.setnchannels(EXPECTED_CHANNELS)
+            w.setsampwidth(EXPECTED_SAMPLE_WIDTH_BITS // 8)
+            w.setframerate(EXPECTED_SAMPLE_RATE)
+            for piece in pieces():
+                w.writeframesraw(piece)
+                total += len(piece)
+        info = _info_chunk(title, author)
+        with path.open("r+b") as handle:
+            handle.seek(0, 2)
+            handle.write(info)
+            size = handle.tell()
+            handle.seek(4)
+            handle.write(struct.pack("<I", size - 8))
+    else:
+        gain = headroom_gain(max((pcm_peak(part.read_bytes()) for part, _ in parts), default=0))
+        encoder = lameenc.Encoder()
+        encoder.set_bit_rate(bitrate_kbps)
+        encoder.set_in_sample_rate(EXPECTED_SAMPLE_RATE)
+        encoder.set_channels(EXPECTED_CHANNELS)
+        encoder.set_quality(2)
+        with path.open("wb") as handle:
+            handle.write(id3v2_tag(title, author))
+            for piece in pieces():
+                total += len(piece)
+                handle.write(bytes(encoder.encode(apply_gain(piece, gain))))
+            handle.write(bytes(encoder.flush()))
+    return total / (EXPECTED_SAMPLE_RATE * _BYTES_PER_FRAME)

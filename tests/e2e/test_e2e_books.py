@@ -6,7 +6,8 @@ against the real Gemini API and checks the result from the outside:
 - the run ends without error (exit code 0, no error in output or log),
 - the audio file exists and an independent decoder (miniaudio) reads it completely,
 - duration plausible (1.5–5 minutes), 24 kHz mono, not silent, not clipped, no long holes,
-- the processed source text is at most `MAX_SOURCE_CHARS` (2,500) characters,
+- the processed source text is at most `PREVIEW_CHARS` (2,500) characters (Task_14: whole
+  books are the default, acceptance runs stay short with `--max-chars`),
 - script not empty and in the language of the book (German),
 - `result.json` consistent with the files, the audio and the chosen options.
 
@@ -36,6 +37,7 @@ pytestmark = pytest.mark.live
 ACCEPTANCE_DIR = PROJECT_ROOT / "output" / "abnahme"
 MIN_DURATION_S = 90
 MAX_DURATION_S = 300
+PREVIEW = str(config.PREVIEW_CHARS)
 GERMAN_WORDS = {"und", "der", "die", "nicht"}
 
 
@@ -50,7 +52,9 @@ def run_convert(source_name: str, out_name: str, *args: str, caplog) -> tuple[st
     out = ACCEPTANCE_DIR / out_name
     with pytest.MonkeyPatch.context() as patch, caplog.at_level(logging.WARNING):
         patch.chdir(PROJECT_ROOT)
-        result = CliRunner().invoke(cli.app, ["convert", str(source), *args, "--out", str(out)])
+        result = CliRunner().invoke(
+            cli.app, ["convert", str(source), *args, "--out", str(out), "--max-chars", PREVIEW]
+        )
     print(result.output)
     assert result.exit_code == 0, result.output
     assert "Fehler" not in result.output
@@ -78,11 +82,11 @@ def check_common(out: Path, audio_name: str) -> tuple[ConversionResult, AudioRep
     assert audio.peak_dbfs < -0.1 and audio.clipped_samples == 0
     assert audio.longest_silence_s < 4.0
 
-    # cost brake: at most 2,500 characters of body text
+    # short run (`--max-chars`): at most 2,500 characters of body text
     book = Book.load(out / "book.json")
-    assert book.body_chars <= config.MAX_SOURCE_CHARS
+    assert book.body_chars <= config.PREVIEW_CHARS
     assert result.processed_chars == book.body_chars
-    assert result.total_chars > config.MAX_SOURCE_CHARS  # the book itself is longer
+    assert result.total_chars > config.PREVIEW_CHARS  # the book itself is longer
 
     # result.json consistent with the files
     assert result.audio_file == audio_name
@@ -112,7 +116,7 @@ def test_ebook_pdf_auto_audiobook_end_to_end(caplog):
     script = Script.load(out / "script.json")
     assert script.segments and script.language.startswith("de")
     assert german(script.full_text())
-    assert script.source_chars <= config.MAX_SOURCE_CHARS
+    assert script.source_chars <= config.PREVIEW_CHARS
     assert result.script_chars == script.script_chars
     assert result.segments == len(script.segments)
     assert "audiobook.mp3" in output
@@ -135,7 +139,7 @@ def test_ebook_epub_manual_voice_and_style_end_to_end(caplog):
     script = Script.load(out / "script.json")
     assert script.segments and script.language.startswith("de")
     assert german(script.full_text())
-    assert script.source_chars <= config.MAX_SOURCE_CHARS
+    assert script.source_chars <= config.PREVIEW_CHARS
 
 
 def test_book_mobi_podcast_end_to_end(caplog):
@@ -151,5 +155,5 @@ def test_book_mobi_podcast_end_to_end(caplog):
     assert {turn.speaker for turn in script.turns} == {s.role for s in script.speakers}
     assert script.language.startswith("de")
     assert german(" ".join(turn.text for turn in script.turns))
-    assert script.source_chars <= config.MAX_SOURCE_CHARS
+    assert script.source_chars <= config.PREVIEW_CHARS
     assert "podcast.mp3" in output

@@ -17,7 +17,7 @@ Ziel, Funktionsumfang, Zielgruppe und Nicht-Ziele werden in [../Roadmap/README.m
 
 - **Plattform:** lokal unter Windows 11; kein Hosting, kein Mehrbenutzerbetrieb.
 - **Dienste:** ausschließlich die Gemini Developer API mit `GOOGLE_API_KEY` aus `.env`.
-- **Kosten:** Verarbeitung fest auf die ersten 2.500 Zeichen Fließtext begrenzt (rund drei Minuten Audio).
+- **Kosten:** Verarbeitet wird das ganze Buch (seit Task_14; ein Roman ergibt mehrere Stunden Audio). Ein optionales `max_chars` begrenzt einen Lauf, z. B. auf `PREVIEW_CHARS` = 2.500 Zeichen (rund drei Minuten) als günstigen Probelauf.
 - **Fertigstellungskriterium:** Ein End-to-End-Lauf mit `ebook.pdf` läuft fehlerfrei durch und erzeugt eine abspielbare Audiodatei.
 - **Arbeitsweise:** Ein Projektleiter-Agent koordiniert; Subagenten (Opus 5.5) bearbeiten die Tasks nach `Roadmap/AGENTS.md`.
 - **Sprachen:** Dokumentation und Oberfläche deutsch, Code englisch.

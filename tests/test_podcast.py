@@ -309,3 +309,61 @@ def test_book_without_text_raises_podcast_error():
     book = make_book().model_copy(update={"blocks": []})
     with pytest.raises(PodcastError):
         write_podcast_script(book, PROFILE, client=fake_with({"turns": good_turns()}))
+
+
+# --- whole books: part by part (Task_14) --------------------------------------------------
+
+
+def long_book() -> Book:
+    blocks: list = []
+    number = 1
+    for chapter in range(1, 5):
+        blocks.append(HeadingBlock(id=f"b{number:04d}", text=f"Kapitel {chapter}", level=1))
+        number += 1
+        for _ in range(3):
+            blocks.append(ParagraphBlock(id=f"b{number:04d}", text=P1))
+            number += 1
+    return make_book().model_copy(update={"blocks": blocks})
+
+
+def test_long_book_becomes_one_dialogue_written_part_by_part():
+    book = long_book()
+    fake = FakeLLMClient(default_answers=True)
+    done: list[tuple[int, int]] = []
+
+    script = write_podcast_script(
+        book,
+        PROFILE,
+        client=fake,
+        part_chars=1500,
+        on_part_done=lambda d, t: done.append((d, t)),
+    )
+
+    calls = podcast_calls(fake)
+    assert len(calls) >= 3
+    assert len(done) == len(calls)
+    assert [turn.id for turn in script.turns] == [
+        f"t{i:03d}" for i in range(1, len(script.turns) + 1)
+    ]
+    covered = {i for turn in script.turns for i in turn.source_block_ids}
+    assert {b.id for b in book.blocks if isinstance(b, ParagraphBlock)} <= covered
+    assert script.source_chars == book.body_chars
+    continuation = [c for c in calls if "Fortsetzung" in c.prompt]
+    assert len(continuation) == len(calls) - 1
+
+
+def test_continuation_parts_need_no_greeting():
+    book = long_book()
+    fake = FakeLLMClient(default_answers=True)
+    write_podcast_script(book, PROFILE, client=fake, part_chars=1500, max_workers=1)
+    from book2audio.llm.fake_defaults import default_answer
+
+    answers = [default_answer(PodcastDraft, c.prompt) for c in podcast_calls(fake)]
+    no_greeting = [
+        {**answers[1], "turns": [t("expert", "Weiter geht es."), *answers[1]["turns"][2:]]},
+    ]
+    replay = fake_with(answers[0], *no_greeting, *answers[2:])
+
+    write_podcast_script(book, PROFILE, client=replay, part_chars=1500, max_workers=1)
+
+    assert len(podcast_calls(replay)) == len(answers)  # accepted without a retry

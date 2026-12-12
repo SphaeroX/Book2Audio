@@ -67,7 +67,9 @@ def result(
     out = work / "sachbuch-demo"
     build_nonfiction_demo_pdf(demo)
 
-    run = CliRunner().invoke(cli.app, ["script", str(demo), "--out", str(out)])
+    run = CliRunner().invoke(
+        cli.app, ["script", str(demo), "--out", str(out), "--max-chars", "2500"]
+    )
 
     assert run.exit_code == 0, run.output
     book = Book.load(out / "book.json")

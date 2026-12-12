@@ -63,7 +63,7 @@ def ebook_choice(
 ) -> tuple[BookProfile, VoiceChoice]:
     if not SAMPLE.is_file():
         pytest.skip("ebook.pdf fehlt – Live-Test übersprungen.")
-    book = load_book(SAMPLE, tmp_path_factory.mktemp("ebook"))
+    book = load_book(SAMPLE, tmp_path_factory.mktemp("ebook"), max_chars=2500)
     profile = analyze_book(book, client=client)
     choice = choose_voice_and_style(profile, client=client)
     print(f"\nProfil: {profile.model_dump()}\nAuswahl: {choice.model_dump()}")

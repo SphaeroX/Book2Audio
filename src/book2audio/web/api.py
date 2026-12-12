@@ -19,7 +19,6 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import FormData, UploadFile
 
-from book2audio import config
 from book2audio.models import (
     FIGURE_CATEGORY_LABELS,
     ROLE_LABELS,
@@ -120,7 +119,6 @@ def build_router(store: UploadStore, jobs: JobManager, *, fake_mode: bool) -> AP
     def options() -> dict[str, Any]:
         voices = catalog()
         return {
-            "max_source_chars": config.MAX_SOURCE_CHARS,
             "max_upload_bytes": store.max_bytes,
             "accepted_extensions": list(ACCEPTED_EXTENSIONS),
             "modes": MODES,
@@ -260,11 +258,24 @@ def _invalid(message: str) -> ApiError:
     return ApiError(422, "invalid_options", message)
 
 
+def _max_chars(form: FormData) -> int | None:
+    """Optional limit of a job (`max_chars`, Task_14); missing = the whole book."""
+    text = _text(form, "max_chars")
+    if text is None:
+        return None
+    if not text.isdigit() or int(text) < 1:
+        raise _invalid(
+            f"Ungültige Zeichengrenze „{text}“: eine ganze Zahl ab 1 oder leer (ganzes Buch)."
+        )
+    return int(text)
+
+
 def parse_options(form: FormData) -> ConvertOptions:
     """Build `ConvertOptions` from form fields; missing voice/style stay `None` (auto mode).
 
-    Only the known fields are read – there is no field for the character limit or the output
-    folder. Raises `ApiError` 422 with a German message for invalid values.
+    Only the known fields are read – `max_chars` optionally limits the run (Task_14); there
+    is no field for the output folder. Raises `ApiError` 422 with a German message for
+    invalid values.
     """
     mode = (_text(form, "mode") or ConversionMode.AUDIOBOOK.value).lower()
     if mode not in {m["id"] for m in MODES}:
@@ -289,6 +300,7 @@ def parse_options(form: FormData) -> ConvertOptions:
             second_voice=_text(form, "second_voice"),
             style=_text(form, "style"),
             output_format=OutputFormat(fmt),
+            max_chars=_max_chars(form),
         )
     except ValidationError as exc:
         error = exc.errors()[0]

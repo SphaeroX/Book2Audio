@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from book2audio.config import MAX_SOURCE_CHARS, MAX_UPLOAD_BYTES
+from book2audio.config import MAX_UPLOAD_BYTES, PREVIEW_CHARS
 from book2audio.web.uploads import (
     UnreadableBookError,
     UnsupportedUploadError,
@@ -58,19 +58,19 @@ def test_pdf_upload_is_stored_and_inspected(store: UploadStore, tmp_path: Path):
     assert upload.format == "pdf"
     assert upload.bytes == pdf.stat().st_size
     assert upload.book.title == "Kleine Wärmelehre"
-    assert upload.book.max_source_chars == MAX_SOURCE_CHARS
-    assert 0 < upload.book.body_chars <= MAX_SOURCE_CHARS
+    assert not hasattr(upload.book, "max_source_chars")
+    assert upload.book.body_chars > 0
     assert upload.book.total_chars >= upload.book.body_chars
     assert store.get(upload.id) is upload
 
 
-def test_long_book_reports_truncation(store: UploadStore, tmp_path: Path):
+def test_long_book_is_read_whole(store: UploadStore, tmp_path: Path):
     pdf = build_text_pdf(tmp_path / "lang.pdf", LONG_PARAGRAPHS * 12)
 
     upload = store.save(io.BytesIO(pdf.read_bytes()), "lang.pdf")
 
-    assert upload.book.truncated is True
-    assert upload.book.body_chars <= MAX_SOURCE_CHARS < upload.book.total_chars
+    assert upload.book.truncated is False
+    assert PREVIEW_CHARS < upload.book.body_chars <= upload.book.total_chars
 
 
 def test_figures_are_counted(store: UploadStore, tmp_path: Path):

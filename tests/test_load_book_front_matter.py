@@ -1,4 +1,4 @@
-"""load_book skips front matter before applying the unchanged MAX_SOURCE_CHARS limit."""
+"""load_book skips front matter before applying the optional max_chars limit."""
 
 from __future__ import annotations
 
@@ -62,7 +62,6 @@ def test_pdf_front_matter_is_skipped_with_and_without_bookmarks(tmp_path: Path, 
     assert "Über dieses Buch" not in book.body_text()
     assert "ISBN" not in book.body_text()
     assert book.front_matter_chars > 500
-    assert book.body_chars <= config.MAX_SOURCE_CHARS
 
 
 def test_pdf_bookmarks_become_the_outline(tmp_path: Path):
@@ -80,12 +79,12 @@ def test_pdf_bookmarks_become_the_outline(tmp_path: Path):
 def test_limit_counts_from_the_main_text_start(tmp_path: Path):
     path = build_epub_with_front_matter(tmp_path / "f.epub", chapter_sentences=80)
 
-    book = load_book(path, tmp_path / "out")
+    book = load_book(path, tmp_path / "out", max_chars=config.PREVIEW_CHARS)
 
     assert book.front_matter_skipped is True
     assert book.truncated is True
-    assert config.MAX_SOURCE_CHARS - 100 < book.body_chars <= config.MAX_SOURCE_CHARS
-    assert book.char_limit == config.MAX_SOURCE_CHARS
+    assert config.PREVIEW_CHARS - 100 < book.body_chars <= config.PREVIEW_CHARS
+    assert book.char_limit == config.PREVIEW_CHARS
     assert book.total_chars > book.front_matter_chars + book.body_chars
 
 
@@ -115,9 +114,12 @@ def test_extractors_look_for_details_beyond_the_front_matter(
         return original(path, detail_chars=detail_chars)
 
     monkeypatch.setitem(loader.EXTRACTORS, loader.SourceFormat.PDF, spy)
-    load_book(build_pdf_with_front_matter(tmp_path / "f.pdf", outline=False), tmp_path / "o")
+    pdf = build_pdf_with_front_matter(tmp_path / "f.pdf", outline=False)
+    load_book(pdf, tmp_path / "o", max_chars=config.PREVIEW_CHARS)
+    assert seen["detail_chars"] == config.PREVIEW_CHARS + MAX_FRONT_MATTER_CHARS
 
-    assert seen["detail_chars"] == config.MAX_SOURCE_CHARS + MAX_FRONT_MATTER_CHARS
+    load_book(pdf, tmp_path / "o2")  # whole book: details everywhere
+    assert seen["detail_chars"] is None
 
 
 def test_front_matter_detection_makes_no_network_call(

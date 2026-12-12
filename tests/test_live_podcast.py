@@ -55,7 +55,8 @@ def run(monkeypatch_module: pytest.MonkeyPatch, out: Path) -> str:
     except MissingApiKeyError:
         pytest.skip("Kein GOOGLE_API_KEY gesetzt – Live-Test übersprungen.")
     result = CliRunner().invoke(
-        cli.app, ["convert", str(SAMPLE), "--mode", "podcast", "--out", str(out)]
+        cli.app,
+        ["convert", str(SAMPLE), "--mode", "podcast", "--out", str(out), "--max-chars", "2500"],
     )
     print(result.output)
     assert result.exit_code == 0, result.output

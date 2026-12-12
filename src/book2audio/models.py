@@ -3,7 +3,7 @@
 A `Book` holds metadata and a flat list of blocks in reading order. Blocks are a tagged
 union (`type`): headings and paragraphs carry the body text ("Fließtext"), figures and
 tables carry an image file (path relative to the output directory) plus optional caption
-or cells. Only headings and paragraphs count towards the cost limit (MAX_SOURCE_CHARS).
+or cells. Only headings and paragraphs count towards the optional limit (`max_chars`).
 
 Front matter (title page, blurb, table of contents ...) is dropped before the limit is
 applied; `main_text_start`, `front_matter_blocks` and `front_matter_chars` record what was
@@ -284,7 +284,9 @@ class FigureReport(_JsonFile):
 
     schema_version: int = SCHEMA_VERSION
     source_name: str
-    max_visuals: int = Field(ge=0, description="Cap of visuals interpreted per run.")
+    max_visuals: int | None = Field(
+        default=None, ge=0, description="Cap of visuals interpreted per run; None = all."
+    )
     images_sent: int = Field(ge=0, description="Images sent to the vision model in this run.")
     notes: list[FigureNote] = Field(default_factory=list)
     skipped_block_ids: list[str] = Field(
@@ -632,7 +634,9 @@ class ConversionResult(_JsonFile):
     output_format: OutputFormat
     audio_file: str
     duration_s: float
-    processed_chars: int = Field(description="Body characters processed (≤ MAX_SOURCE_CHARS).")
+    processed_chars: int = Field(
+        description="Body characters processed (the whole book unless max_chars was set)."
+    )
     total_chars: int = Field(description="Body characters of the whole book.")
     script_chars: int
     segments: int = Field(description="Script segments (podcast: speaker turns).")

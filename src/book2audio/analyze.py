@@ -6,7 +6,7 @@ import logging
 
 from book2audio import config
 from book2audio.llm import GeminiInvalidResponseError, LLMClient, generate_validated
-from book2audio.models import Book, BookProfile
+from book2audio.models import BODY_SEPARATOR, Book, BookProfile
 from book2audio.prompts import load_prompt, render_prompt
 
 logger = logging.getLogger(__name__)
@@ -17,8 +17,12 @@ class AnalysisError(Exception):
 
 
 def analyze_book(book: Book, *, client: LLMClient) -> BookProfile:
-    """Classify the (limited) book with the cheap model; retries once on invalid answers."""
-    body = book.body_text()
+    """Classify the book with the cheap model; retries once on invalid answers.
+
+    Long books are classified on their opening (`ANALYSIS_SAMPLE_CHARS`, cut at a block
+    boundary where possible).
+    """
+    body = _sample(book.body_text(), config.ANALYSIS_SAMPLE_CHARS)
     if not body.strip():
         raise AnalysisError("Buchanalyse nicht möglich: Das Buch enthält keinen Fließtext.")
     prompt = render_prompt(
@@ -43,3 +47,10 @@ def analyze_book(book: Book, *, client: LLMClient) -> BookProfile:
         ) from exc
     logger.info("Book profile: %s", profile.model_dump())
     return profile
+
+
+def _sample(body: str, max_chars: int) -> str:
+    if len(body) <= max_chars:
+        return body
+    cut = body.rfind(BODY_SEPARATOR, 0, max_chars)
+    return body[:cut] if cut > max_chars // 2 else body[:max_chars]

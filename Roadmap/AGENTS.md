@@ -45,7 +45,7 @@ Im Zweifel: Würde ein Agent bei einem *anderen* Task davon profitieren? Dann in
 
 Ist ein Task fertig programmiert, muss alles zwingend durch Testing bestätigt werden. Die dafür erstellten Tests liegen **permanent** im Hauptverzeichnis unter `tests/` und bauen dort eine dauerhafte Testing-Suite auf. Sie werden nie in `Roadmap/` abgelegt und beim Archivieren eines Tasks nie gelöscht.
 
-Testing-Suite dieses Projekts: `pytest`, aufgerufen mit `uv run pytest` (ohne Netzwerk und ohne API-Kosten). Tests gegen die echte Gemini-API tragen den Marker `live` und laufen nur gezielt mit `uv run pytest -m live` (jeder Lauf verarbeitet höchstens 2.500 Zeichen Fließtext). Details und weitere Befehle stehen in `docs/testing.md`.
+Testing-Suite dieses Projekts: `pytest`, aufgerufen mit `uv run pytest` (ohne Netzwerk und ohne API-Kosten). Tests gegen die echte Gemini-API tragen den Marker `live` und laufen nur gezielt mit `uv run pytest -m live` (jeder Lauf nutzt `--max-chars 2500` bzw. `max_chars = PREVIEW_CHARS`, verarbeitet also höchstens 2.500 Zeichen Fließtext). Details und weitere Befehle stehen in `docs/testing.md`.
 
 Ausnahme: Design-Tasks (`Typ: Design-Abnahme`) schreiben keinen Code; bei ihnen ersetzt die ausdrückliche Abnahme durch den Nutzer das Testing (Abschnitt 6).
 

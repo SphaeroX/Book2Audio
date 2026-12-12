@@ -25,7 +25,7 @@
 
 ## Best Practices (projektspezifisch)
 
-- **Kostenbremse:** Die Begrenzung auf `MAX_SOURCE_CHARS` (2.500 Zeichen Fließtext) wird nie umgangen, auch nicht in Tests oder Hilfsskripten.
+- **Kosten:** Ohne `max_chars` wird das ganze Buch verarbeitet. Tests, Live-Tests und Hilfsskripte mit echter API setzen immer `max_chars = PREVIEW_CHARS` (2.500); Fake-Tests mit langen Büchern verkleinern stattdessen `SCRIPT_PART_CHARS` per `monkeypatch`.
 - **Secrets:** `GOOGLE_API_KEY` nur aus der Umgebung bzw. `.env` lesen; nie ausgeben, protokollieren, in Fehlermeldungen aufnehmen oder einchecken.
 - **Modelle:** Nur IDs aus `config.py`. Vor dem Einsatz einer neuen ID in [research/gemini-api.md](research/gemini-api.md) prüfen, dass sie nicht abgekündigt ist.
 - **Fehler:** Eigene Ausnahmeklassen je Stufe mit deutscher, für den Nutzer verständlicher Meldung; technische Details ins Protokoll.

@@ -45,7 +45,9 @@ def books(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Book]:
     for kind, name in SAMPLES.items():
         path = PROJECT_ROOT / name
         if path.exists():
-            loaded[kind] = load_book(path, tmp_path_factory.mktemp(kind))
+            loaded[kind] = load_book(
+                path, tmp_path_factory.mktemp(kind), max_chars=config.PREVIEW_CHARS
+            )
     return loaded
 
 
@@ -74,7 +76,7 @@ def test_text_is_limited_starts_with_the_preface_and_ends_at_a_sentence(
     book = _book(books, kind)
     text = book.body_text()
 
-    assert len(text) <= config.MAX_SOURCE_CHARS
+    assert len(text) <= config.PREVIEW_CHARS
     assert book.truncated is True
     assert book.total_chars > 90_000
     assert text.startswith("Vorwort\n\nDiese Lektionen wurden für Leser geschrieben")
@@ -119,7 +121,9 @@ def test_inspect_names_the_preface_and_book_json_has_no_front_matter(
     path = _path(kind)
     out = tmp_path / "out"
 
-    result = CliRunner().invoke(cli.app, ["inspect", str(path), "--out", str(out)])
+    result = CliRunner().invoke(
+        cli.app, ["inspect", str(path), "--out", str(out), "--max-chars", "2500"]
+    )
 
     assert result.exit_code == 0, result.output
     assert "Sieben kurze Lektionen über Physik" in result.output

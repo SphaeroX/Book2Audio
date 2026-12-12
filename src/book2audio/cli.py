@@ -44,6 +44,17 @@ FIGURES_JSON = "figures.json"
 SCRIPT_JSON = "script.json"
 SCRIPT_MD = "script.md"
 
+# Task_14: whole books by default; `--max-chars` limits a run (e.g. 2500 for a short trial).
+MaxCharsOption = Annotated[
+    int | None,
+    typer.Option(
+        "--max-chars",
+        min=1,
+        help="Nur die ersten N Zeichen Fließtext verarbeiten (Probelauf, z. B. 2500). "
+        "Standard: das ganze Buch.",
+    ),
+]
+
 
 def _fail(message: str) -> None:
     typer.secho(f"Fehler: {message}", fg=typer.colors.RED, err=True)
@@ -77,10 +88,10 @@ def speak(
     text = text.strip()
     if not text:
         _fail("Der Text ist leer.")
-    if len(text) > config.MAX_SOURCE_CHARS:
+    if len(text) > config.SPEAK_MAX_CHARS:
         _fail(
             f"Der Text hat {len(text)} Zeichen; erlaubt sind höchstens "
-            f"{config.MAX_SOURCE_CHARS} Zeichen (Kostenbremse)."
+            f"{config.SPEAK_MAX_CHARS} Zeichen (eine TTS-Anfrage)."
         )
     settings = Settings()
     client = build_llm_client(settings)
@@ -122,11 +133,12 @@ def inspect(
         Path | None,
         typer.Option("--out", "-o", help="Ausgabeordner (Standard: output/<Dateiname>)."),
     ] = None,
+    max_chars: MaxCharsOption = None,
 ) -> None:
     """E-Book einlesen, Überblick anzeigen und book.json samt Bildern speichern."""
     output_dir = out or _default_output_dir(source)
     try:
-        book = load_book(source, output_dir)
+        book = load_book(source, output_dir, max_chars=max_chars)
         book.save(output_dir / BOOK_JSON)
     except ExtractionError as exc:
         _fail(str(exc))
@@ -138,7 +150,7 @@ def inspect(
     typer.echo(f"Sprache:  {book.language or 'unbekannt'}")
     typer.echo(f"Format:   {book.source_format.name} ({book.source_name})")
     note = (
-        f" – gekürzt auf höchstens {_thousands(config.MAX_SOURCE_CHARS)} Zeichen"
+        f" – gekürzt auf höchstens {_thousands(book.char_limit or 0)} Zeichen"
         if book.truncated
         else ""
     )
@@ -180,6 +192,7 @@ def script(
         Path | None,
         typer.Option("--out", "-o", help="Ausgabeordner (Standard: output/<Dateiname>)."),
     ] = None,
+    max_chars: MaxCharsOption = None,
 ) -> None:
     """E-Book analysieren, Abbildungen erklären und die sprechbare Hörbuchfassung erzeugen."""
     output_dir = out or _default_output_dir(source)
@@ -187,13 +200,16 @@ def script(
     for name in results:  # never leave results of an old run
         (output_dir / name).unlink(missing_ok=True)
     try:
-        book = load_book(source, output_dir)
+        book = load_book(source, output_dir, max_chars=max_chars)
         book.save(output_dir / BOOK_JSON)
         client = build_llm_client(Settings())
         profile = analyze_book(book, client=client)
         profile.save(output_dir / PROFILE_JSON)
-        notes = interpret_figures(book, profile, client=client, output_dir=output_dir)
-        report = build_figure_report(book, notes)
+        cap = None if book.char_limit is None else config.MAX_VISUALS
+        notes = interpret_figures(
+            book, profile, client=client, output_dir=output_dir, max_visuals=cap
+        )
+        report = build_figure_report(book, notes, max_visuals=cap)
         report.save(output_dir / FIGURES_JSON)
         result = write_audiobook_script(book, profile, script_notes(notes), client=client)
     except (
@@ -219,7 +235,8 @@ def script(
     decorative = sum(note.category is FigureCategory.DECORATIVE for note in report.notes)
     figures_line = (
         f"Abbildungen: {len(report.notes)} ausgewertet ({explained} erklärt, {decorative} "
-        f"dekorativ), {report.images_sent} Bilder gesendet (höchstens {report.max_visuals})"
+        f"dekorativ), {report.images_sent} Bilder gesendet"
+        + (f" (höchstens {report.max_visuals})" if report.max_visuals is not None else "")
     )
     if report.skipped_block_ids:
         figures_line += f", {len(report.skipped_block_ids)} übersprungen"
@@ -319,6 +336,7 @@ def convert(
         Path | None,
         typer.Option("--out", "-o", help="Ausgabeordner (Standard: output/<Dateiname>)."),
     ] = None,
+    max_chars: MaxCharsOption = None,
 ) -> None:
     """E-Book vollständig in ein Hörbuch oder einen Podcast umwandeln (bis zur Audiodatei)."""
     try:
@@ -329,6 +347,7 @@ def convert(
             second_voice=second_voice,
             style=style,
             output_format=output_format,
+            max_chars=max_chars,
             output_dir=out,
         )
     except ValidationError as exc:

@@ -185,7 +185,7 @@ export function createConfigScreen({ app, options, onStarted }) {
   function renderNote() {
     note.replaceChildren();
     if (!state.upload) {
-      note.append(t("summary.noteEmpty", { max: formatNumber(options.max_source_chars) }));
+      note.append(t("summary.noteEmpty"));
       return;
     }
     const book = state.upload.book;

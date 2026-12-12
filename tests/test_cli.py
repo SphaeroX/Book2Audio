@@ -47,9 +47,9 @@ def test_speak_uses_default_voice_and_optional_style(fake: FakeLLMClient, tmp_pa
     assert fake.calls[0].kwargs["style"] == "ruhig"
 
 
-def test_speak_refuses_text_over_cost_limit(fake: FakeLLMClient, tmp_path: Path):
+def test_speak_refuses_text_over_one_request(fake: FakeLLMClient, tmp_path: Path):
     target = tmp_path / "a.wav"
-    text = "x" * (config.MAX_SOURCE_CHARS + 1)
+    text = "x" * (config.SPEAK_MAX_CHARS + 1)
 
     result = runner.invoke(cli.app, ["speak", text, "--out", str(target)])
 

@@ -13,7 +13,7 @@ Buchprofil:
 - Zielgruppe: {{audience}}
 - Kurzcharakteristik: {{summary}}
 
-Länge: Der Eingabetext hat {{source_chars}} Zeichen. Das fertige Skript (alle Segmenttexte zusammen) darf höchstens {{max_chars}} Zeichen haben und soll nicht kürzer als etwa {{min_chars}} Zeichen sein.
+Länge: Der Eingabetext hat {{source_chars}} Zeichen. Das fertige Skript (alle Segmenttexte zusammen) darf höchstens {{max_chars}} Zeichen haben und soll nicht kürzer als etwa {{min_chars}} Zeichen sein.{{part_note}}
 
 Eingabetext, Block für Block in Lesereihenfolge (in eckigen Klammern die Block-ID, danach die Blockart):
 <<<BLÖCKE

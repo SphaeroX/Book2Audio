@@ -210,3 +210,32 @@ def test_unknown_voice_fails_before_any_request():
         synthesize_script(script_of("Ein Satz."), client=fake, voice="Rasalgeti", style=None)
     assert "Rasalgethi" in info.value.suggestions
     assert fake.calls == []
+
+
+def test_on_audio_hands_over_every_chunk_in_the_calling_thread():
+    # Task_14: the pipeline stores each part at once and frees its memory.
+    fake = FakeLLMClient()
+    caller = threading.get_ident()
+    seen: list[tuple[str, int, bool]] = []
+    order: list[str] = []
+
+    def keep(audio) -> None:  # noqa: ANN001
+        seen.append((audio.chunk.id, threading.get_ident(), bool(audio.pcm)))
+        order.append("audio")
+        audio.wav = audio.pcm = b""
+
+    result = synthesize_script(
+        script_of(TEXT_500, TEXT_500, TEXT_500),
+        client=fake,
+        voice="Kore",
+        style=None,
+        on_audio=keep,
+        on_chunk_done=lambda done, total: order.append("done"),
+    )
+
+    assert sorted(chunk_id for chunk_id, _, _ in seen) == ["c001", "c002", "c003"]
+    assert {thread for _, thread, _ in seen} == {caller}
+    assert all(had_pcm for _, _, had_pcm in seen)
+    assert order == ["audio", "done"] * 3
+    assert [a.chunk.id for a in result.audio] == ["c001", "c002", "c003"]
+    assert all(a.duration_s > 0 for a in result.audio)

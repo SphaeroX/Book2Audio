@@ -10,15 +10,28 @@ from pathlib import Path
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Hard cost brake: every conversion processes at most this many characters of body text.
-MAX_SOURCE_CHARS = 2500
+# Task_14: whole books are processed by default (no fixed cost brake any more). A run can be
+# limited to the first `max_chars` characters of body text; PREVIEW_CHARS (about three minutes
+# of audio) is the size of short trial runs and of every test against the real API.
+PREVIEW_CHARS = 2500
 
-# Web API (Task_10): largest accepted upload (the cost brake above limits the work, this
-# limits disk use and parsing time).
+# `book2audio speak` sends its text in one TTS request; longer texts are refused.
+SPEAK_MAX_CHARS = 2500
+
+# The cheap book analysis (language, genre, tone) reads only the opening of long books.
+ANALYSIS_SAMPLE_CHARS = 8000
+
+# Whole books are rewritten part by part (Task_14): each Gemini call gets at most about this
+# many characters of source (body text plus figure notes; a single larger block stays whole),
+# cut preferably before headings. At most SCRIPT_MAX_WORKERS parts are written at once.
+SCRIPT_PART_CHARS = 8000
+SCRIPT_MAX_WORKERS = 4
+
+# Web API (Task_10): largest accepted upload (limits disk use and parsing time).
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 
-# At most this many figures/tables are kept within the limited text range (image analysis
-# in later stages costs money too).
+# In a run limited by `max_chars`, at most this many figures/tables are kept (image analysis
+# costs money too). Whole books keep all of them.
 MAX_VISUALS = 4
 
 # Audiobook script length relative to its source (body text plus figure notes). The target
@@ -101,6 +114,9 @@ class Settings(BaseSettings):
     fake_llm: bool = Field(default=False, validation_alias="BOOK2AUDIO_FAKE_LLM")
     output_dir: Path = Field(default=Path("output"), validation_alias="BOOK2AUDIO_OUTPUT_DIR")
     data_dir: Path = Field(default=Path("data"), validation_alias="BOOK2AUDIO_DATA_DIR")
+    # Task_14: default limit for runs that set none (e.g. short acceptance runs via the web
+    # interface); unset = whole books.
+    max_chars: int | None = Field(default=None, ge=1, validation_alias="BOOK2AUDIO_MAX_CHARS")
     request_timeout_s: float = 180.0
     max_attempts: int = 5
     retry_base_delay_s: float = 2.0

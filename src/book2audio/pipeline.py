@@ -37,7 +37,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from book2audio import config
 from book2audio.analyze import AnalysisError, analyze_book
-from book2audio.audio import AudioFormatError, concat_pcm, export_audio, pcm_duration_s
+from book2audio.audio import AudioFormatError, export_parts
 from book2audio.cancel import raise_if_cancelled
 from book2audio.config import ConfigError, Settings
 from book2audio.extract import ExtractionError, load_book
@@ -61,6 +61,8 @@ from book2audio.models import (
 from book2audio.podcast import podcast_speakers, write_podcast_script
 from book2audio.rewrite import ScriptError, write_audiobook_script
 from book2audio.tts import (
+    ChunkAudio,
+    DialogueAudio,
     PodcastSpeech,
     SpeechResult,
     TTSError,
@@ -90,6 +92,7 @@ PODCAST_SCRIPT_MD = "podcast_script.md"
 SPEECH_JSON = "speech.json"
 RESULT_JSON = "result.json"
 PARTS_DIR = "parts"
+PCM_SUFFIX = ".pcm"  # trimmed PCM of a part, only until the export has read it
 AUDIO_STEM = "audiobook"
 PODCAST_AUDIO_STEM = "podcast"
 
@@ -153,6 +156,11 @@ class ConvertOptions(BaseModel):
         description="Style preset ID or free text (≤ 200); None = auto mode, '' = no style.",
     )
     output_format: OutputFormat = OutputFormat.MP3
+    max_chars: int | None = Field(
+        default=None,
+        ge=1,
+        description="Only the first N characters of body text (trial run); None = whole book.",
+    )
     output_dir: Path | None = Field(
         default=None, description="Default: <BOOK2AUDIO_OUTPUT_DIR>/<file name>."
     )
@@ -274,7 +282,8 @@ def convert(
 
     with step(StepId.EXTRACT):
         _remove_old_results(out)
-        book = load_book(path, out)
+        max_chars = options.max_chars if options.max_chars is not None else settings.max_chars
+        book = load_book(path, out, max_chars=max_chars)
         book.save(out / BOOK_JSON)
         llm = client or build_llm_client(settings)
         progress.emit(
@@ -319,16 +328,29 @@ def convert(
         def figure_failed(block_id: str, error: FigureError) -> None:
             warnings.append(f"Abbildung {block_id} wurde ausgelassen: {error}")
 
+        # Whole books: every figure; runs limited by max_chars: at most MAX_VISUALS.
+        cap = None if book.char_limit is None else config.MAX_VISUALS
         notes = interpret_figures(
-            book, profile, client=llm, output_dir=out, on_failure=figure_failed
+            book, profile, client=llm, output_dir=out, on_failure=figure_failed, max_visuals=cap
         )
-        report = build_figure_report(book, notes)
+        report = build_figure_report(book, notes, max_visuals=cap)
         report.save(out / FIGURES_JSON)
         explained = sum(note.is_relevant for note in notes)
         detail = f"{len(notes)} ausgewertet, {explained} erklärt" if notes else "keine Abbildungen"
         progress.emit(StepId.FIGURES, "done", 1.0, detail)
 
     with step(StepId.SCRIPT):
+
+        def part_done(done: int, total: int) -> None:
+            if total > 1:
+                progress.emit(StepId.SCRIPT, "running", done / total, f"Teil {done} von {total}")
+
+        parts_options = {
+            "part_chars": config.SCRIPT_PART_CHARS,
+            "max_workers": config.SCRIPT_MAX_WORKERS,
+            "on_part_done": part_done,
+            "cancel": cancel,
+        }
         script: Script | PodcastScript
         if podcast:
             speakers = podcast_speakers(
@@ -337,13 +359,15 @@ def convert(
                 get_voice(choice.second_voice or ""),
             )
             script = write_podcast_script(
-                book, profile, script_notes(notes), client=llm, speakers=speakers
+                book, profile, script_notes(notes), client=llm, speakers=speakers, **parts_options
             )
             script.save(out / PODCAST_SCRIPT_JSON)
             (out / PODCAST_SCRIPT_MD).write_text(script.to_markdown(), encoding="utf-8")
             parts_count, unit = len(script.turns), "Runden"
         else:
-            script = write_audiobook_script(book, profile, script_notes(notes), client=llm)
+            script = write_audiobook_script(
+                book, profile, script_notes(notes), client=llm, **parts_options
+            )
             script.save(out / SCRIPT_JSON)
             (out / SCRIPT_MD).write_text(script.to_markdown(), encoding="utf-8")
             parts_count, unit = len(script.segments), "Segmente"
@@ -361,6 +385,15 @@ def convert(
             progress.emit(StepId.SPEECH, "running", done / total, f"Teil {done} von {total}")
 
         style = choice.style or choice.style_instruction or ""
+        (out / PARTS_DIR).mkdir(parents=True, exist_ok=True)
+
+        def store(audio: ChunkAudio | DialogueAudio) -> None:
+            # Task_14: every part goes to disk at once (raw answer + trimmed PCM for the
+            # export), so memory does not grow with the length of the book.
+            (out / PARTS_DIR / f"{audio.chunk.id}.wav").write_bytes(audio.wav)
+            (out / PARTS_DIR / f"{audio.chunk.id}{PCM_SUFFIX}").write_bytes(audio.pcm)
+            audio.wav = audio.pcm = b""
+
         speech: SpeechResult | PodcastSpeech
         if isinstance(script, PodcastScript):
             speech = synthesize_podcast(
@@ -370,6 +403,7 @@ def convert(
                 style=style,
                 cancel=cancel,
                 on_chunk_done=chunk_done,
+                on_audio=store,
             )
             _save_podcast_speech(speech, out)
             warnings += [
@@ -386,6 +420,7 @@ def convert(
                 style=style,
                 cancel=cancel,
                 on_chunk_done=chunk_done,
+                on_audio=store,
             )
             _save_speech(speech, out)
         warnings += [
@@ -396,22 +431,24 @@ def convert(
         progress.emit(StepId.SPEECH, "done", 1.0, f"{len(speech.audio)} Teile")
 
     with step(StepId.EXPORT):
-        pcm = concat_pcm(
-            [(a.pcm, a.chunk.pause_after_ms) for a in speech.audio],
-            lead_in_ms=LEAD_IN_MS,
-            tail_ms=TAIL_MS,
-        )
         fmt = options.output_format
         audio_name = f"{PODCAST_AUDIO_STEM if podcast else AUDIO_STEM}.{fmt.value}"
-        export_audio(
-            pcm,
+        pcm_files = [
+            (out / PARTS_DIR / f"{a.chunk.id}{PCM_SUFFIX}", a.chunk.pause_after_ms)
+            for a in speech.audio
+        ]
+        duration = export_parts(
+            pcm_files,
             out / audio_name,
             fmt.value,
+            lead_in_ms=LEAD_IN_MS,
+            tail_ms=TAIL_MS,
             title=book.title,
             author=book.author,
             bitrate_kbps=config.MP3_BITRATE_KBPS,
         )
-        duration = pcm_duration_s(pcm)
+        for pcm_file, _ in pcm_files:
+            pcm_file.unlink(missing_ok=True)
         result = ConversionResult(
             title=book.title,
             author=book.author,
@@ -537,8 +574,7 @@ def _save_speech(speech: SpeechResult, out: Path) -> None:
     parts.mkdir(parents=True, exist_ok=True)
     reports = []
     for audio in speech.audio:
-        name = f"{PARTS_DIR}/{audio.chunk.id}.wav"
-        (out / name).write_bytes(audio.wav)
+        name = f"{PARTS_DIR}/{audio.chunk.id}.wav"  # written by `store` during synthesis
         reports.append(
             SpeechChunkReport(
                 id=audio.chunk.id,
@@ -567,8 +603,7 @@ def _save_podcast_speech(speech: PodcastSpeech, out: Path) -> None:
     parts.mkdir(parents=True, exist_ok=True)
     reports = []
     for audio in speech.audio:
-        name = f"{PARTS_DIR}/{audio.chunk.id}.wav"
-        (out / name).write_bytes(audio.wav)
+        name = f"{PARTS_DIR}/{audio.chunk.id}.wav"  # written by `store` during synthesis
         reports.append(
             SpeechChunkReport(
                 id=audio.chunk.id,

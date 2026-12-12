@@ -1,4 +1,4 @@
-"""The hard cost brake: keep only the first MAX_SOURCE_CHARS characters of body text."""
+"""Optional limit of a run: keep only the first `max_chars` characters of body text."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def _word_cut(text: str, budget: int) -> str:
 
 def limit_book(
     book: Book,
-    max_chars: int = config.MAX_SOURCE_CHARS,
+    max_chars: int,
     *,
     max_visuals: int = config.MAX_VISUALS,
 ) -> Book:
@@ -70,12 +70,10 @@ def limit_book(
     by BODY_SEPARATOR) fits. The first block that does not fit is cut at the last sentence
     boundary (paragraphs only; never inside a word) or dropped; everything after it is
     dropped, including figures and tables. Within the kept range at most `max_visuals`
-    figures/tables survive. `max_chars` can only tighten MAX_SOURCE_CHARS, never raise it.
+    figures/tables survive.
     """
-    if not 0 < max_chars <= config.MAX_SOURCE_CHARS:
-        raise ValueError(
-            f"max_chars muss zwischen 1 und {config.MAX_SOURCE_CHARS} liegen, nicht {max_chars}."
-        )
+    if max_chars <= 0:
+        raise ValueError(f"max_chars muss größer als 0 sein, nicht {max_chars}.")
 
     kept: list[Block] = []
     used = 0

@@ -458,7 +458,7 @@ def test_sample_pdf_window_sends_no_image_and_yields_an_empty_report(tmp_path: P
     sample = PROJECT_ROOT / "ebook.pdf"
     if not sample.is_file():
         pytest.skip("ebook.pdf fehlt.")
-    book = load_book(sample, tmp_path)
+    book = load_book(sample, tmp_path, max_chars=config.PREVIEW_CHARS)  # the opening window
     fake = FakeLLMClient()
 
     notes = interpret_figures(book, PROFILE, client=fake, output_dir=tmp_path)

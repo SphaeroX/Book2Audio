@@ -77,7 +77,6 @@ async function main() {
     return;
   }
   applyTexts(document, {
-    max: formatNumber(options.max_source_chars),
     mb: formatNumber(options.max_upload_bytes / (1024 * 1024)),
   });
 

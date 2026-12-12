@@ -46,7 +46,9 @@ def result(
         pytest.skip("Kein GOOGLE_API_KEY gesetzt – Live-Test übersprungen.")
 
     out = tmp_path_factory.mktemp("ebook")
-    run = CliRunner().invoke(cli.app, ["script", str(SAMPLE), "--out", str(out)])
+    run = CliRunner().invoke(
+        cli.app, ["script", str(SAMPLE), "--out", str(out), "--max-chars", "2500"]
+    )
 
     assert run.exit_code == 0, run.output
     book = Book.load(out / "book.json")

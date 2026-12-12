@@ -10,11 +10,11 @@ Book2Audio wandelt E-Books in den Formaten PDF, EPUB und MOBI mit Google Gemini 
 
 **Zielgruppe:** Einzelne Leserinnen und Leser, die eigene E-Books lokal auf ihrem Rechner in Hörbücher umwandeln wollen.
 
-**Nicht-Ziele:** Verarbeitung ganzer Bücher (fest auf die ersten 2.500 Zeichen Fließtext begrenzt, siehe unten); OCR für gescannte PDFs; DRM-Entfernung; Benutzerkonten, Mehrbenutzer- oder Cloud-Betrieb; andere Sprachmodelle oder TTS-Dienste als Gemini; Kapitelmarken und M4B; Musik und Geräusche.
+**Nicht-Ziele:** DRM-Entfernung; Benutzerkonten, Mehrbenutzer- oder Cloud-Betrieb; andere Sprachmodelle oder TTS-Dienste als Gemini; Musik und Geräusche. (Ganze Bücher sind seit Task_14 der Standard; Kapitelmarken/M4B und OCR für gescannte PDFs sind seit der Roadmap-Erweiterung vom 12.12.2026 Ziele, siehe Task_16 und Task_17.)
 
 ## Aktueller Status
 
-**Status: abgeschlossen (12.12.2026).** Alle dreizehn Tasks sind erledigt und archiviert; `Roadmap/Tasks/` ist leer. Task_13 (mehrsprachige Oberfläche Deutsch/Englisch) kam mit der öffentlichen Veröffentlichung auf GitHub hinzu.
+**Status: erweitert (12.12.2026), nächster Task: Task_15.** Task_01 bis Task_14 sind erledigt und archiviert; Task_14 (ganze Bücher statt 2.500-Zeichen-Grenze) kam auf Auftrag des Nutzers vor die übrigen Erweiterungen; Task_13 (mehrsprachige Oberfläche Deutsch/Englisch) kam mit der öffentlichen Veröffentlichung auf GitHub hinzu. Auf Auftrag des Nutzers wurden Task_15 bis Task_20 für die „Known limitations“ der Root-README angelegt (Ansage/Abspann, Kapitelmarken und M4B, OCR, Detailgrad der Abbildungen, dauerhafte Ergebnisse, zweisprachige Pipeline-Meldungen). Die Folge-Tasks sind an Task_14 angepasst. Task_21 (optional lokale Modelle für Text und TTS statt Gemini, Recherche in `docs/research/local-models.md`) kam am selben Tag auf Auftrag des Nutzers hinzu.
 
 **Abnahmeergebnis (Task_12, echte Gemini-API, Ergebnisse unter `output/abnahme/`):** Fertigstellungskriterium erfüllt – `ebook.pdf` lief im Auto-Mode als Hörbuch fehlerfrei durch und ergab eine abspielbare MP3-Datei.
 - Automatisierter End-to-End-Test `tests/e2e/test_e2e_books.py::test_ebook_pdf_auto_audiobook_end_to_end` im Lauf `uv run pytest -m live` (26 Tests): grün, 41 s; `output/abnahme/e2e-ebook-pdf-hoerbuch/audiobook.mp3`, 2:46 min, 1,32 MB, 24 kHz mono, vollständig mit miniaudio dekodierbar, Spitze −0,9 dBFS, RMS −20,3 dBFS, längste Stille 1,19 s; Sadaltager / warm-erzählend, von Gemini gewählt und begründet; 2.418 von 99.815 Zeichen verarbeitet.
@@ -37,6 +37,14 @@ Book2Audio wandelt E-Books in den Formaten PDF, EPUB und MOBI mit Google Gemini 
 | 11 | Web-Oberfläche: Konfiguration, Fortschritt und Ergebnis | erledigt |
 | 12 | End-to-End-Abnahmelauf mit den Beispielbüchern | erledigt |
 | 13 | Mehrsprachige Oberfläche (Deutsch und Englisch) | erledigt |
+| 14 | Ganze Bücher verarbeiten (2.500-Zeichen-Grenze entfernen) | erledigt |
+| 15 | Ausführlichere Ansage und Abspann | offen |
+| 16 | Kapitelmarken und M4B-Export | offen |
+| 17 | Gescannte PDFs per Gemini-Texterkennung lesen | offen |
+| 18 | Wählbarer Detailgrad für Abbildungen und Tabellen | offen |
+| 19 | Ergebnisse der Web-Oberfläche dauerhaft behalten | offen |
+| 20 | Pipeline-Meldungen vollständig zweisprachig | offen |
+| 21 | Lokale KI-Modelle für Text, Abbildungen und Vertonung | offen |
 
 Status ist `offen`, `läuft` (Datei trägt das Präfix `RUN_`) oder `erledigt` (Datei liegt in `Archiv/`). Die Tabelle wird beim Archivieren eines Tasks aktualisiert.
 
@@ -52,7 +60,7 @@ Globale Informationen, Architekturentscheidungen und Wissen, das für das gesamt
 
 - **Tech-Stack (Projektstart, vom Nutzer an den Projektleiter delegiert):** Python 3.13 mit `uv`; Backend FastAPI + Uvicorn; CLI mit Typer; Gemini über das SDK `google-genai` (>= 3.9, Interactions API); PDF über PyMuPDF; Oberfläche als statisches HTML/CSS/JavaScript ohne Build-Schritt, ausgeliefert vom Backend; Tests mit `pytest` in `tests/`; Linter/Formatter `ruff`. Details: `docs/architecture.md`.
 - **Gemini-Modelle (Stand 12.12.2026, gegen die API geprüft):** Umschreiben und Bildverständnis `gemini-4-hydrogen`; günstige Vorverarbeitung `gemini-3.5-flash-lite`; Vertonung `gemini-3.8-flash-tts` (Fallback `gemini-3.8-flash-lite-tts`). Modell-IDs stehen nur in `src/book2audio/config.py`. Abgekündigte Modelle und alle Belege: `docs/research/gemini-api.md`.
-- **Kostenregel (Vorgabe des Nutzers):** Jede Verarbeitung ist fest auf die ersten 2.500 Zeichen Fließtext begrenzt (rund drei Minuten Audio). Die Begrenzung sitzt zentral beim Einlesen (`MAX_SOURCE_CHARS`) und gilt für CLI, Web-Oberfläche und Tests. Sie wird nicht umgangen. Entscheidung des Projektleiters vom 12.12.2026: „Fließtext“ meint den Haupttext des Buchs; Titelei (Titelseite, Klappentext, Autorenvita, Inhaltsverzeichnis, Impressum) wird ab Task_04 lokal erkannt und übersprungen, das Fenster beginnt beim Vorwort bzw. ersten Kapitel.
+- **Kostenregel (Vorgabe des Nutzers, geändert in Task_14):** Bis Task_13 war jede Verarbeitung fest auf 2.500 Zeichen begrenzt; auf Auftrag des Nutzers („Grenze direkt entfernen“, 12.12.2026) wird seit Task_14 das ganze Buch verarbeitet. `max_chars` (CLI `--max-chars`, API-Feld, `BOOK2AUDIO_MAX_CHARS`) begrenzt einen Lauf; Live-Tests, E2E und Probeläufe mit echter API laufen immer mit `max_chars = PREVIEW_CHARS` (2.500). Ältere Entscheidung des Projektleiters vom 12.12.2026: „Fließtext“ meint den Haupttext des Buchs; Titelei (Titelseite, Klappentext, Autorenvita, Inhaltsverzeichnis, Impressum) wird ab Task_04 lokal erkannt und übersprungen, das Fenster beginnt beim Vorwort bzw. ersten Kapitel.
 - **Zielstruktur (Leitplanke, Abweichungen hier vermerken):** `src/book2audio/` mit `config.py`, `models.py`, `extract/` (pdf, epub, mobi), `llm/client.py`, `analyze.py`, `figures.py`, `rewrite.py`, `podcast.py`, `voices.py`, `tts.py`, `audio.py`, `pipeline.py`, `cli.py`, `prompts/`, `web/` (App, Jobs, `static/`). Ergebnisse unter `output/<buch>/`, Web-Jobs unter `data/jobs/<id>/`. Ergänzt in Task_02: `llm/` enthält zusätzlich `fake.py` (FakeLLMClient) und `errors.py`; statische Dateien `tokens.css`, `app.css`, `index.html`, `theme-init.js`, `theme-switch.js`, `app.js`. Ergänzt in Task_07: `cancel.py` (Abbruch-Signal, `CancelledError`). Ergänzt in Task_08: `voice_choice.py` (Auto-Mode, getrennt vom Katalog `voices.py`), Prompts `voice_choice[_system].md`. Ergänzt in Task_09: `podcast.py` wie geplant, Prompts `podcast[_system].md`; die Mehrsprecher-Vertonung liegt in `tts.py`. Ergänzt in Task_10: `web/api.py`, `web/jobs.py`, `web/uploads.py`, `llm/fake_defaults.py`; Uploads zusätzlich unter `data/uploads/<id>/`. Ergänzt in Task_11: `web/static/` zusätzlich `dom.js`, `format.js`, `api.js`, `toast.js`, `player.js`, `config-screen.js`, `progress-screen.js`, `result-screen.js`; Testhelfer `tests/browser_support.py`, Review-Skript `tests/ui_review.py`.
 - **Tests gegen die echte API** tragen den Marker `live` und laufen nie im Standardlauf.
 - **Arbeitsweise:** Der Projektleiter-Agent (Hauptsession) koordiniert; jeder Task wird von einem Subagenten (Opus 5.5) nach `Roadmap/AGENTS.md` bearbeitet und vom Projektleiter geprüft.

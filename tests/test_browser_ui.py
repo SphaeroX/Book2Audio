@@ -165,7 +165,7 @@ def test_audiobook_in_auto_mode_runs_to_playable_audio(page, server, books):
     expect(page.locator('[data-section="style"]')).to_be_hidden()
     expect(page.locator('[data-section="voice"]')).to_be_hidden()
     expect(page.locator("#start-button")).to_be_disabled()
-    expect(page.locator(".banner--info")).to_contain_text("2.500 Zeichen")
+    expect(page.locator(".banner--info")).to_contain_text("ganze Buch")
 
     upload(page, books["demo"])
     expect(page.locator("#summary-note")).to_contain_text(
@@ -635,7 +635,7 @@ def test_english_browser_gets_the_english_interface(open_session, server):
 
     expect(page.locator("html")).to_have_attribute("lang", "en")
     expect(page.locator("#config-title")).to_have_text("New audiobook")
-    expect(page.locator(".banner--info")).to_contain_text("2,500 characters")
+    expect(page.locator(".banner--info")).to_contain_text("whole book")
     expect(page.locator("#dropzone-hint")).to_contain_text("PDF, EPUB or MOBI")
     expect(page.locator("#start-button")).to_contain_text("Create audiobook")
     expect(page.locator("#summary-book")).to_have_text("not chosen yet")
@@ -650,7 +650,7 @@ def test_german_browser_gets_the_german_interface(open_session, server):
 
     expect(page.locator("html")).to_have_attribute("lang", "de")
     expect(page.locator("#config-title")).to_have_text("Neues Hörbuch")
-    expect(page.locator(".banner--info")).to_contain_text("2.500 Zeichen")
+    expect(page.locator(".banner--info")).to_contain_text("ganze Buch")
 
 
 def test_language_can_be_chosen_and_is_remembered(open_session, server):

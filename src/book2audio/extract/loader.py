@@ -7,7 +7,6 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
-from book2audio import config
 from book2audio.extract.base import Extraction
 from book2audio.extract.epub import extract_epub
 from book2audio.extract.errors import (
@@ -71,12 +70,13 @@ def detect_format(path: Path) -> SourceFormat:
     raise UnsupportedFormatError(path.name)
 
 
-def load_book(path: Path, output_dir: Path) -> Book:
-    """Read an e-book, skip its front matter, limit it to MAX_SOURCE_CHARS, write images.
+def load_book(path: Path, output_dir: Path, *, max_chars: int | None = None) -> Book:
+    """Read an e-book, skip its front matter, optionally limit it, write images.
 
     The main text start is detected locally (`find_main_text_start`); the blocks before it
-    (title page, blurb, about the author, contents, imprint …) are dropped. The limit is
-    then always applied to what follows; there is deliberately no parameter to change it.
+    (title page, blurb, about the author, contents, imprint …) are dropped. Without
+    `max_chars` the whole remaining book is kept (Task_14); with it, `limit_book` keeps the
+    first `max_chars` characters of body text and at most `MAX_VISUALS` figures/tables.
     Images of kept figures/tables go to `output_dir/images/<block id>.<ext>`; their
     `image_path` is relative to `output_dir`. Writing book.json is up to the caller.
     """
@@ -87,13 +87,15 @@ def load_book(path: Path, output_dir: Path) -> Book:
         raise UnsupportedFormatError(
             path.name, f"Das Format {source_format.name} wird noch nicht unterstützt."
         )
-    # Details (tables, drawings) are needed up to the end of the window, which can lie
-    # behind at most MAX_FRONT_MATTER_CHARS of skipped front matter.
-    detail_chars = config.MAX_SOURCE_CHARS + MAX_FRONT_MATTER_CHARS
+    # Details (tables, drawings) are needed up to the end of the limited window, which can
+    # lie behind at most MAX_FRONT_MATTER_CHARS of skipped front matter; whole books need
+    # them everywhere.
+    detail_chars = None if max_chars is None else max_chars + MAX_FRONT_MATTER_CHARS
     with extractor(path, detail_chars=detail_chars) as extraction:
         start = find_main_text_start(extraction.book, extraction.outline)
         book = skip_front_matter(extraction.book, start)
-        book = limit_book(book, config.MAX_SOURCE_CHARS)
+        if max_chars is not None:
+            book = limit_book(book, max_chars)
         book = _write_images(book, extraction, Path(output_dir))
     logger.info(
         "%s: %d von %d Zeichen, %d Blöcke, Beginn: %s",

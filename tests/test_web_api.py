@@ -83,7 +83,7 @@ def read_sse(client: TestClient, job_id: str) -> list[tuple[str, dict]]:
 def test_options_describe_limits_modes_formats_voices_and_auto_default(client: TestClient):
     options = client.get("/api/options").json()
 
-    assert options["max_source_chars"] == 2500
+    assert "max_source_chars" not in options
     assert options["max_upload_bytes"] == 50 * 1024 * 1024
     assert options["accepted_extensions"] == [".pdf", ".epub", ".mobi", ".azw"]
     assert options["auto"]["default"] is True
@@ -115,7 +115,7 @@ def test_upload_returns_book_summary_with_character_counts(client: TestClient, p
     assert upload["file_name"] == "Wärme.pdf"
     assert upload["format"] == "pdf"
     assert upload["book"]["title"] == "Kleine Wärmelehre"
-    assert upload["book"]["max_source_chars"] == 2500
+    assert "max_source_chars" not in upload["book"]
     assert 0 < upload["book"]["body_chars"] <= upload["book"]["total_chars"]
     assert client.get(f"/api/uploads/{upload['upload_id']}").json() == upload
 
@@ -186,7 +186,7 @@ def test_fake_audiobook_job_runs_to_done_and_serves_audio_with_ranges(
     assert result["mode"] == "audiobook"
     assert result["title"] == "Kleine Wärmelehre"
     assert result["auto"] is True and result["choice_reason"]
-    assert result["processed_chars"] <= 2500
+    assert 0 < result["processed_chars"] <= result["total_chars"]
     assert result["duration_s"] > 0
 
     audio = client.get(view["audio_url"])
@@ -251,14 +251,22 @@ def test_manual_choices_are_passed_through(client: TestClient, pdf_bytes: bytes)
     assert view["result"]["choice_source"] == "manual"
 
 
-def test_the_character_limit_cannot_be_changed(client: TestClient, tmp_path: Path):
+def test_jobs_convert_the_whole_book_by_default(client: TestClient, tmp_path: Path):
     long_pdf = build_text_pdf(tmp_path / "lang.pdf", LONG_PARAGRAPHS * 12).read_bytes()
 
-    job = start_job(client, long_pdf, max_source_chars="100000", char_limit="100000")
-    view = wait_done(client, job["id"])
+    view = wait_done(client, start_job(client, long_pdf)["id"])
 
+    assert view["options"]["max_chars"] is None
+    assert view["result"]["processed_chars"] > 2500
+
+
+def test_max_chars_limits_a_job(client: TestClient, tmp_path: Path):
+    long_pdf = build_text_pdf(tmp_path / "lang.pdf", LONG_PARAGRAPHS * 12).read_bytes()
+
+    view = wait_done(client, start_job(client, long_pdf, max_chars="2500")["id"])
+
+    assert view["options"]["max_chars"] == 2500
     assert view["result"]["processed_chars"] <= 2500 < view["result"]["total_chars"]
-    assert "max_source_chars" not in view["options"]
 
 
 # --- jobs: validation errors ----------------------------------------------------------------
@@ -274,6 +282,8 @@ def test_the_character_limit_cannot_be_changed(client: TestClient, tmp_path: Pat
         ({"output_format": "ogg"}, "Format"),
         ({"auto": "vielleicht"}, "Auto"),
         ({"style": "x" * 201}, "200"),
+        ({"max_chars": "0"}, "Zeichen"),
+        ({"max_chars": "viele"}, "Zeichen"),
     ],
 )
 def test_invalid_options_are_422_with_german_message(

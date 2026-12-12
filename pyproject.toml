@@ -11,6 +11,7 @@ dependencies = [
     "google-genai>=3.9",
     "lameenc>=1.9",
     "mobi>=0.4.1",
+    "numpy>=2.2",
     "pydantic>=2.7",
     "pydantic-settings>=2.4",
     "pymupdf>=2.2",

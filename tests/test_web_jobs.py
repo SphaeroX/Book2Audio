@@ -75,7 +75,7 @@ def test_job_runs_to_done_with_progress_and_result(settings, upload):
     assert all(s["status"] == "done" for s in view["steps"])
     assert view["result"]["title"] == "Kleine Wärmelehre"
     assert view["result"]["duration_s"] > 0
-    assert view["result"]["processed_chars"] <= 2500
+    assert view["result"]["processed_chars"] > 0
     assert view["book"]["title"] == "Kleine Wärmelehre"
     assert view["voice_choice"]["voice"] == view["result"]["voice"]
     assert view["audio_url"] == f"/api/jobs/{job.id}/audio"

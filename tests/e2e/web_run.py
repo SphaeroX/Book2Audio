@@ -1,7 +1,9 @@
 """Acceptance run through the web interface with the real API (Task_12; not a pytest test).
 
-Start the server yourself first (real Gemini key from `.env`, only 127.0.0.1):
+Start the server yourself first (real Gemini key from `.env`, only 127.0.0.1) and keep the
+run short – since Task_14 the web interface converts whole books unless a limit is set:
 
+    $env:BOOK2AUDIO_MAX_CHARS = "2500"   # PowerShell; bash: export BOOK2AUDIO_MAX_CHARS=2500
     uv run book2audio serve --port 8000
     uv run python -m tests.e2e.web_run --url http://127.0.0.1:8000 [--mode podcast]
 

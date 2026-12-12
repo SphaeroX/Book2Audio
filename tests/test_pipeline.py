@@ -309,3 +309,74 @@ def test_failed_figure_is_left_out_with_warning(clean_env: Path):
     chart_id = book.visual_blocks()[0].id
     assert any(chart_id in w and "ausgelassen" in w for w in result.warnings)
     assert (default_output_dir(pdf) / "audiobook.mp3").is_file()
+
+
+# --- whole books (Task_14) -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mode", [ConversionMode.AUDIOBOOK, ConversionMode.PODCAST])
+def test_long_book_is_converted_part_by_part_with_parts_on_disk(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch, mode: ConversionMode
+):
+    monkeypatch.setattr(config, "SCRIPT_PART_CHARS", 1500)
+    paragraphs = [
+        f"Absatz {i}. " + "Wärme fließt vom warmen zum kalten Körper. " * 8 for i in range(20)
+    ]
+    long_pdf = build_text_pdf(clean_env / "lang.pdf", paragraphs, title="Kleine Wärmelehre")
+    out = clean_env / "out"
+    events: list[ProgressEvent] = []
+    fake = FakeLLMClient(default_answers=True)
+
+    result = convert(
+        long_pdf,
+        ConvertOptions(mode=mode, output_dir=out),
+        events.append,
+        client=fake,
+    )
+
+    script_details = [e.detail or "" for e in events if e.step is StepId.SCRIPT]
+    assert any("Teil 1 von" in d for d in script_details)
+    assert result.processed_chars == load_book(long_pdf, clean_env / "probe").body_chars > 3000
+    parts = sorted((out / "parts").iterdir())
+    assert parts and all(p.suffix == ".wav" for p in parts)
+    assert len(parts) == result.chunks
+    audio = out / result.audio_file
+    decoded = miniaudio.mp3_read_file_s16(str(audio))
+    assert decoded.duration == pytest.approx(result.duration_s, abs=0.2)
+
+
+def test_environment_limit_applies_when_the_run_sets_none(
+    clean_env: Path, monkeypatch: pytest.MonkeyPatch
+):
+    # BOOK2AUDIO_MAX_CHARS: a default limit, e.g. for acceptance runs through the web UI.
+    monkeypatch.setenv("BOOK2AUDIO_MAX_CHARS", "600")
+    paragraphs = [
+        f"Absatz {i}. " + "Wärme fließt vom warmen zum kalten Körper. " * 8 for i in range(8)
+    ]
+    long_pdf = build_text_pdf(clean_env / "lang.pdf", paragraphs, title="Kleine Wärmelehre")
+    fake = FakeLLMClient(default_answers=True)
+
+    limited = convert(long_pdf, ConvertOptions(output_dir=clean_env / "a"), client=fake)
+    explicit = convert(
+        long_pdf, ConvertOptions(output_dir=clean_env / "b", max_chars=1200), client=fake
+    )
+
+    assert limited.processed_chars <= 600
+    assert 600 < explicit.processed_chars <= 1200
+
+
+def test_whole_books_interpret_every_figure(clean_env: Path, monkeypatch: pytest.MonkeyPatch):
+    # The MAX_VISUALS cap only applies to runs limited by max_chars (Task_14).
+    monkeypatch.setattr(config, "MAX_VISUALS", 1)
+    demo = build_nonfiction_demo_pdf(clean_env / "demo.pdf")
+    fake = FakeLLMClient(default_answers=True)
+
+    whole = convert(demo, ConvertOptions(output_dir=clean_env / "a"), client=fake)
+    whole_calls = sum(c.kwargs.get("schema") is FigureAnalysis for c in fake.calls)
+    fake.calls.clear()
+    convert(demo, ConvertOptions(output_dir=clean_env / "b", max_chars=5000), client=fake)
+    limited_calls = sum(c.kwargs.get("schema") is FigureAnalysis for c in fake.calls)
+
+    assert whole.processed_chars > 0
+    assert whole_calls == 3
+    assert limited_calls == 1

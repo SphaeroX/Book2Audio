@@ -1,4 +1,4 @@
-"""Tests for limit_book: the hard cost brake on body text (MAX_SOURCE_CHARS)."""
+"""Tests for limit_book: the optional limit of a run on body text (`max_chars`)."""
 
 from __future__ import annotations
 
@@ -180,24 +180,23 @@ def test_separators_count_towards_the_limit():
     assert [b.text for b in limit_book(book, 21).blocks] == ["a" * 10]
 
 
-def test_limit_cannot_exceed_max_source_chars():
+def test_limit_has_no_upper_bound_but_must_be_positive():
     book = book_of(p("Kurz."))
 
-    with pytest.raises(ValueError):
-        limit_book(book, config.MAX_SOURCE_CHARS + 1)
+    assert limit_book(book, 10**9).blocks == book.blocks
     with pytest.raises(ValueError):
         limit_book(book, 0)
 
 
-def test_default_limit_is_max_source_chars():
+def test_preview_limit():
     paragraphs = [p(sentences(8, word=f"W{i}")) for i in range(60)]
     book = book_of(*paragraphs)
-    assert book.body_chars > 3 * config.MAX_SOURCE_CHARS
+    assert book.body_chars > 3 * config.PREVIEW_CHARS
 
-    limited = limit_book(book)
+    limited = limit_book(book, config.PREVIEW_CHARS)
 
-    assert limited.body_chars <= config.MAX_SOURCE_CHARS
-    assert limited.char_limit == config.MAX_SOURCE_CHARS
+    assert limited.body_chars <= config.PREVIEW_CHARS
+    assert limited.char_limit == config.PREVIEW_CHARS
     assert limited.truncated is True
     body = limited.body_text()
     assert book.body_text().startswith(body)

@@ -46,7 +46,7 @@ Lies nur die Dateien, die für deine aktuelle Aufgabe relevant sind:
 
 ## Grenzen
 
-- **Kostenbremse:** Jede Verarbeitung ist fest auf die ersten 2.500 Zeichen Fließtext begrenzt (`MAX_SOURCE_CHARS`). Nie umgehen, auch nicht testweise.
+- **Kosten:** Standardmäßig wird das ganze Buch verarbeitet (seit Task_14); `max_chars` (CLI `--max-chars`, API-Feld `max_chars`, Umgebung `BOOK2AUDIO_MAX_CHARS`) begrenzt einen Lauf. Live-Tests, E2E-Abnahmen und Probeläufe mit echter API laufen **immer** mit `max_chars = PREVIEW_CHARS` (2.500); nie ein ganzes Buch gegen die echte API ohne ausdrücklichen Auftrag des Nutzers.
 - **Secrets:** `.env` nie einchecken; `GOOGLE_API_KEY` nie ausgeben, protokollieren oder an einen anderen Host als die Gemini-API senden.
 - **Modelle:** Nur die in `docs/research/gemini-api.md` empfohlenen, nicht abgekündigten Gemini-Modelle verwenden; IDs nur in `config.py`.
 - **Beispielbücher** (`ebook.pdf`, `ebook.epub`, `book.mobi`) nie einchecken und nicht verändern.
