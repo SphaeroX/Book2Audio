@@ -317,8 +317,8 @@ def convert(
     style: Annotated[
         str | None,
         typer.Option(
-            help="Stil-Preset (z. B. sachlich-klar) oder eigener Text (≤ 200 Zeichen); ohne "
-            "Angabe wählt der Auto-Mode."
+            help="Stil-Preset (z. B. sachlich-klar) oder eigener Text (höchstens 200 Zeichen); "
+            "ohne Angabe wählt der Auto-Mode."
         ),
     ] = None,
     auto: Annotated[

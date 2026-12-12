@@ -117,3 +117,27 @@ def test_serve_has_no_host_option():
     result = runner.invoke(cli.app, ["serve", "--host", "0.0.0.0"])
 
     assert result.exit_code != 0
+
+
+def test_help_texts_survive_a_windows_console_codepage():
+    # Rich writes help to a legacy Windows console in cp1252; a character outside it
+    # (e.g. "≤") crashed `convert --help` with UnicodeEncodeError.
+    import typer
+
+    root = typer.main.get_command(cli.app)
+    assert root.commands  # a group with sub-commands
+    texts = [root.help or ""]
+    for command in root.commands.values():
+        texts.append(command.help or "")
+        texts += [getattr(param, "help", None) or "" for param in command.params]
+
+    unencodable = [text for text in texts if not _encodes_in_cp1252(text)]
+    assert unencodable == []
+
+
+def _encodes_in_cp1252(text: str) -> bool:
+    try:
+        text.encode("cp1252")
+    except UnicodeEncodeError:
+        return False
+    return True
