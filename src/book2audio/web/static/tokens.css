@@ -1,0 +1,226 @@
+/* =====================================================================
+   Book2Audio – Design-Tokens (abgenommen am 12.12.2026, Task_01)
+   Einzige Quelle für Gestaltungswerte. Werte 1:1 aus docs/design.md bzw.
+   docs/design/book2audio-design.html. Hell ist Standard; Dunkel greift
+   über [data-theme="dark"] oder prefers-color-scheme (ohne data-theme).
+   Beide Dunkel-Blöcke sind identisch und werden gemeinsam gepflegt.
+   ===================================================================== */
+:root {
+  /* Typografie */
+  --font-serif: "Literata", "Iowan Old Style", "Charter", "Cambria", Georgia, serif;
+  --font-sans: "Hanken Grotesk", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --text-xs: 0.8125rem;   /* 13 px */
+  --text-sm: 0.875rem;    /* 14 px */
+  --text-base: 1rem;      /* 16 px */
+  --text-md: 1.125rem;    /* 18 px */
+  --text-lg: 1.375rem;    /* 22 px */
+  --text-xl: 1.75rem;     /* 28 px */
+  --text-2xl: 2.25rem;    /* 36 px */
+  --text-3xl: 3rem;       /* 48 px */
+  --leading-tight: 1.15;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.7;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --tracking-tight: -0.01em;
+
+  /* Abstände (4-px-Raster) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Radien */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* Maße */
+  --control-height: 44px;
+  --control-height-sm: 36px;
+  --layout-max: 1120px;
+  --measure-text: 68ch;
+  --app-bar-height: 64px;
+
+  /* Übergänge */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Fokus-Ring: innerer Abstand in Flächenfarbe, äußerer Ring in Akzent */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus);
+
+  /* Abgeleitete Komponenten-Maße: im abgenommenen Entwurf direkt im
+     Komponenten-CSS notiert, hier zentral benannt (Task_02). */
+  --border-width: 1px;
+  --border-width-dashed: 1.5px;
+  --icon-size: 20px;
+  --icon-size-sm: 18px;
+  --icon-size-lg: 32px;
+  --wordmark-icon-size: 26px;
+  --icon-stroke: 1.75;
+  --segmented-padding: 3px;
+  --segmented-gap: 2px;
+
+  /* Weitere abgeleitete Maße der Komponenten und Screens (Task_11), ebenfalls
+     1:1 aus dem Komponenten-CSS des abgenommenen Entwurfs übernommen. */
+  --leading-none: 1;
+  --space-0-5: 2px;
+  --radius-xs: 3px;
+  --icon-size-xs: 16px;
+  --icon-size-2xs: 14px;
+  --icon-size-play: 24px;
+  --icon-stroke-bold: 2.25;
+  --underline-offset: 3px;
+  --file-icon-width: 40px;
+  --file-icon-height: 48px;
+  --toggle-width: 48px;
+  --toggle-height: 28px;
+  --toggle-knob: 22px;
+  --toggle-inset: 3px;
+  --toggle-travel: 20px;
+  --radio-dot-size: 8px;
+  --voice-tile-min: 210px;
+  --step-icon-size: 28px;
+  --step-line-width: 2px;
+  --step-body-offset: 3px;
+  --spinner-border: 2px;
+  --duration-spin: 0.9s;
+  --duration-indeterminate: 1.4s;
+  --progress-height: 8px;
+  --player-play-size: 56px;
+  --player-play-size-sm: 48px;
+  --player-track-height: 48px;
+  --player-rate-height: 28px;
+  --waveform-bar-min: 2px;
+  --waveform-head-width: 2px;
+  --toast-max: 380px;
+  --toast-close-size: 32px;
+  --toast-close-offset: 6px;
+  --passage-edge: 3px;
+  --turn-speaker-col: 96px;
+  --sidebar-width: 320px;
+  --summary-label-col: 7.5em;
+  --measure-title: 26ch;
+  --measure-lede: 56ch;
+  --measure-hint: 52ch;
+  --measure-section-hint: 60ch;
+}
+
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #F1F2EE;
+  --color-surface: #FBFBF9;
+  --color-surface-raised: #FFFFFF;
+  --color-surface-sunken: #E6E9E3;
+  --color-control-hover: #E9ECE6;
+  --color-control-active: #DDE1DA;
+  --color-text: #17201C;
+  --color-text-muted: #4B5751;
+  --color-text-subtle: #5E6A64;
+  --color-border: #D2D7D0;
+  --color-border-strong: #77827C;
+  --color-accent: #1B6A4E;
+  --color-accent-hover: #155B42;
+  --color-accent-active: #0F4C36;
+  --color-accent-subtle: #DDEBE3;
+  --color-accent-text: #18624A;
+  --color-on-accent: #FFFFFF;
+  --color-focus: #1B6A4E;
+  --color-success: #3A6A1E;
+  --color-success-subtle: #E4EDDA;
+  --color-warning: #855000;
+  --color-warning-subtle: #F5EAD4;
+  --color-error: #A5302A;
+  --color-error-subtle: #F7E2DF;
+  --color-disabled-bg: #E3E6E1;
+  --color-disabled-text: #737D78;
+  --color-toggle-off: #77827C;
+  --color-knob: #FFFFFF;
+  --shadow-1: 0 1px 2px rgba(23, 32, 28, 0.06), 0 1px 1px rgba(23, 32, 28, 0.04);
+  --shadow-2: 0 8px 24px rgba(23, 32, 28, 0.12), 0 2px 6px rgba(23, 32, 28, 0.06);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #121816;
+  --color-surface: #19211E;
+  --color-surface-raised: #212A26;
+  --color-surface-sunken: #0D1210;
+  --color-control-hover: #232D29;
+  --color-control-active: #2B3632;
+  --color-text: #E3E8E4;
+  --color-text-muted: #A8B3AD;
+  --color-text-subtle: #8F9B95;
+  --color-border: #2D3833;
+  --color-border-strong: #6C7A73;
+  --color-accent: #5DBA97;
+  --color-accent-hover: #73C7A6;
+  --color-accent-active: #4AA683;
+  --color-accent-subtle: #1C3A2F;
+  --color-accent-text: #6CC3A1;
+  --color-on-accent: #0A1E16;
+  --color-focus: #6CC3A1;
+  --color-success: #9DC97C;
+  --color-success-subtle: #22321A;
+  --color-warning: #E2B460;
+  --color-warning-subtle: #352A14;
+  --color-error: #F08B81;
+  --color-error-subtle: #3A1E1B;
+  --color-disabled-bg: #232C28;
+  --color-disabled-text: #75817B;
+  --color-toggle-off: #6C7A73;
+  --color-knob: #E3E8E4;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* Systemeinstellung Dunkel, solange nicht ausdrücklich Hell gewählt ist.
+   Werte identisch mit [data-theme="dark"] – beide Blöcke gemeinsam pflegen. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-bg: #121816;
+    --color-surface: #19211E;
+    --color-surface-raised: #212A26;
+    --color-surface-sunken: #0D1210;
+    --color-control-hover: #232D29;
+    --color-control-active: #2B3632;
+    --color-text: #E3E8E4;
+    --color-text-muted: #A8B3AD;
+    --color-text-subtle: #8F9B95;
+    --color-border: #2D3833;
+    --color-border-strong: #6C7A73;
+    --color-accent: #5DBA97;
+    --color-accent-hover: #73C7A6;
+    --color-accent-active: #4AA683;
+    --color-accent-subtle: #1C3A2F;
+    --color-accent-text: #6CC3A1;
+    --color-on-accent: #0A1E16;
+    --color-focus: #6CC3A1;
+    --color-success: #9DC97C;
+    --color-success-subtle: #22321A;
+    --color-warning: #E2B460;
+    --color-warning-subtle: #352A14;
+    --color-error: #F08B81;
+    --color-error-subtle: #3A1E1B;
+    --color-disabled-bg: #232C28;
+    --color-disabled-text: #75817B;
+    --color-toggle-off: #6C7A73;
+    --color-knob: #E3E8E4;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+  }
+}

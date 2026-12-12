@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "book2audio",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "book2audio", "serve", "--port", "8765"],
+      "port": 8765
+    }
+  ]
+}

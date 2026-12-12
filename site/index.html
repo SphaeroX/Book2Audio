@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Book2Audio – turn your e-books into audiobooks with Google Gemini</title>
+<meta name="description" content="Book2Audio is a local app that turns your own PDF, EPUB and MOBI e-books into audiobooks or two-voice podcasts with Google Gemini – including spoken explanations of charts and tables.">
+<meta property="og:title" content="Book2Audio">
+<meta property="og:description" content="Turn your own e-books into audiobooks and podcasts with Google Gemini. Runs locally.">
+<meta property="og:image" content="assets/book2audio-demo-poster.png">
+<meta name="theme-color" content="#1B6A4E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Cg fill='none' stroke='%231B6A4E' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6.5c3-1.3 6.2-1.1 10 .8v14.2c-3.8-1.9-7-2.1-10-.8z'/%3E%3Cpath d='M13 7.3c1.2-.6 2.4-1 3.6-1.2M17 11v4M20 9v8M23 12v2'/%3E%3C/g%3E%3C/svg%3E">
+<style>
+  :root {
+    --font-serif: "Literata", "Iowan Old Style", "Charter", "Cambria", Georgia, serif;
+    --font-sans: "Hanken Grotesk", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, monospace;
+    --bg: #F1F2EE; --surface: #FBFBF9; --raised: #FFFFFF; --sunken: #E6E9E3;
+    --text: #17201C; --muted: #4B5751; --subtle: #5E6A64;
+    --border: #D2D7D0; --border-strong: #77827C;
+    --accent: #1B6A4E; --accent-hover: #155B42; --accent-subtle: #DDEBE3; --accent-text: #18624A; --on-accent: #FFFFFF;
+    --warning-subtle: #F5EAD4; --warning: #855000;
+    --radius: 12px; --radius-lg: 18px;
+    --shadow: 0 1px 2px rgb(23 32 28 / 6%), 0 8px 28px rgb(23 32 28 / 8%);
+    --max: 1120px;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121816; --surface: #19211E; --raised: #212A26; --sunken: #0D1210;
+      --text: #E3E8E4; --muted: #A8B3AD; --subtle: #8F9B95;
+      --border: #2D3833; --border-strong: #6C7A73;
+      --accent: #5DBA97; --accent-hover: #73C7A6; --accent-subtle: #1C3A2F; --accent-text: #6CC3A1; --on-accent: #0A1E16;
+      --warning-subtle: #352A14; --warning: #E2B460;
+      --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 28px rgb(0 0 0 / 35%);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--font-sans); -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent-text); }
+  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  img, video { max-width: 100%; height: auto; display: block; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 16px; top: 16px; background: var(--surface); padding: 8px 12px; z-index: 10; }
+
+  /* header */
+  header.bar { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
+  header.bar .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
+  .wordmark { display: inline-flex; align-items: center; gap: 8px; font: 600 1.2rem var(--font-serif); color: var(--text); text-decoration: none; letter-spacing: -0.01em; }
+  .wordmark svg { width: 26px; height: 26px; color: var(--accent); }
+  nav { display: flex; gap: 22px; align-items: center; font-size: .95rem; }
+  nav a { color: var(--muted); text-decoration: none; }
+  nav a:hover { color: var(--text); }
+  @media (max-width: 720px) { nav .opt { display: none; } }
+
+  /* buttons */
+  .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px; border-radius: 10px; font-weight: 600; text-decoration: none; border: 1px solid transparent; transition: background .15s, border-color .15s; }
+  .btn svg { width: 18px; height: 18px; }
+  .btn--primary { background: var(--accent); color: var(--on-accent); }
+  .btn--primary:hover { background: var(--accent-hover); }
+  .btn--secondary { background: var(--surface); color: var(--text); border-color: var(--border-strong); }
+  .btn--secondary:hover { background: var(--sunken); }
+  .btn--sm { min-height: 38px; padding: 0 14px; font-size: .92rem; }
+
+  /* hero */
+  .hero { padding: 72px 0 40px; }
+  .hero-grid { display: grid; gap: 48px; align-items: center; }
+  @media (min-width: 960px) { .hero-grid { grid-template-columns: 1fr 1.15fr; } }
+  .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: .85rem; font-weight: 600; color: var(--accent-text); background: var(--accent-subtle); padding: 5px 12px; border-radius: 999px; }
+  h1 { font: 600 clamp(2.3rem, 5vw, 3.6rem)/1.08 var(--font-serif); letter-spacing: -0.02em; margin: 18px 0 18px; }
+  h1 em { font-style: italic; color: var(--accent-text); }
+  .lede { font-size: 1.15rem; color: var(--muted); max-width: 34rem; margin: 0 0 28px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; }
+  .meta-line { margin-top: 18px; font-size: .9rem; color: var(--subtle); }
+  .video-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 10px; box-shadow: var(--shadow); }
+  .video-card video { width: 100%; border-radius: 10px; aspect-ratio: 16 / 10; background: var(--sunken); }
+  .caption { font-size: .85rem; color: var(--subtle); text-align: center; margin: 10px 0 2px; }
+
+  /* sections */
+  section { padding: 64px 0; }
+  .section-head { max-width: 44rem; margin-bottom: 36px; }
+  h2 { font: 600 clamp(1.7rem, 3vw, 2.3rem)/1.2 var(--font-serif); letter-spacing: -0.015em; margin: 0 0 12px; }
+  .section-head p { color: var(--muted); margin: 0; font-size: 1.05rem; }
+  .alt { background: var(--surface); border-block: 1px solid var(--border); }
+
+  /* features */
+  .features { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); }
+  .feature { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; }
+  .alt .feature { background: var(--bg); }
+  .feature .ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-subtle); color: var(--accent-text); margin-bottom: 14px; }
+  .feature .ic svg { width: 22px; height: 22px; }
+  .feature h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .feature p { margin: 0; color: var(--muted); font-size: .97rem; }
+
+  /* steps */
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); counter-reset: s; }
+  .steps li { counter-increment: s; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+  .steps li::before { content: counter(s); display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; font-size: .9rem; margin-bottom: 12px; }
+  .steps strong { display: block; margin-bottom: 4px; }
+  .steps span { color: var(--muted); font-size: .95rem; }
+
+  /* sample */
+  .sample { display: grid; gap: 28px; }
+  @media (min-width: 900px) { .sample { grid-template-columns: 1fr 1fr; align-items: start; } }
+  .card { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; box-shadow: var(--shadow); }
+  .book-title { font: 600 1.6rem/1.2 var(--font-serif); margin: 0; }
+  .book-author { font: italic 1rem var(--font-serif); color: var(--muted); margin: 4px 0 18px; }
+  audio { width: 100%; margin: 6px 0 14px; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; font-size: .95rem; margin: 0; }
+  .facts dt { color: var(--subtle); }
+  .facts dd { margin: 0; font-weight: 600; }
+  .passage { margin: 0; border-left: 4px solid var(--accent); background: var(--accent-subtle); border-radius: 0 10px 10px 0; padding: 16px 18px; }
+  .passage figcaption { font-size: .85rem; font-weight: 600; color: var(--accent-text); margin-bottom: 6px; }
+  .passage p { margin: 0; font: 1.02rem/1.7 var(--font-serif); }
+  .script-before { font-size: .85rem; color: var(--subtle); margin: 0 0 10px; }
+  .source-chart { margin: 0 0 18px; }
+  .source-chart p { margin: 0 0 8px; font-size: .9rem; color: var(--muted); }
+
+  /* screenshots */
+  .shots { display: grid; gap: 18px; }
+  @media (min-width: 900px) { .shots { grid-template-columns: 2fr 1fr; } }
+  .shot { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; }
+  .shot img { border-radius: 8px; width: 100%; }
+  .shot figcaption { font-size: .85rem; color: var(--subtle); padding: 8px 4px 2px; }
+  .shots-row { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 18px; }
+
+  /* code */
+  pre { margin: 0; background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; overflow-x: auto; font: .92rem/1.65 var(--font-mono); }
+  pre .c { color: var(--subtle); }
+  .start-grid { display: grid; gap: 24px; }
+  @media (min-width: 900px) { .start-grid { grid-template-columns: 1.2fr 1fr; } }
+  .note { background: var(--warning-subtle); border-radius: var(--radius); padding: 18px 20px; font-size: .97rem; }
+  .note strong { color: var(--warning); }
+  .note p { margin: 0 0 8px; }
+  .note p:last-child { margin: 0; }
+  ul.plain { margin: 0; padding-left: 1.2em; color: var(--muted); }
+  ul.plain li { margin: 4px 0; }
+
+  /* faq */
+  details { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 20px; margin-bottom: 10px; }
+  .alt details { background: var(--bg); }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+
+  footer { padding: 36px 0 48px; color: var(--subtle); font-size: .9rem; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mark" viewBox="0 0 26 26"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5c3-1.3 6.2-1.1 10 .8v14.2c-3.8-1.9-7-2.1-10-.8z"/><path d="M13 7.3c1.2-.6 2.4-1 3.6-1.2M17 11v4M20 9v8M23 12v2"/></g></symbol>
+  <symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"><path d="M4 5.5C6.7 4.3 9.4 4.5 12 6v13c-2.6-1.5-5.3-1.7-8-.5z"/><path d="M20 5.5c-2.7-1.2-5.4-1-8 .5v13c2.6-1.5 5.3-1.7 8-.5z"/></g></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><circle cx="9" cy="10" r="1.75"/><path d="m4 18 5-5 3.5 3.5 2.5-2.5 5 5"/></g></symbol>
+  <symbol id="i-dial" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></g></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></g></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M5 6h14M5 10h14M5 14h9M5 18h6"/><path d="m16 16 2 2 3.5-4"/></g></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9.5" rx="1.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></g></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></symbol>
+</svg>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="wordmark" href="#top"><svg aria-hidden="true"><use href="#i-mark"/></svg>Book2Audio</a>
+    <nav aria-label="Page">
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#listen">Listen</a>
+      <a class="opt" href="#start">Get started</a>
+      <a class="btn btn--secondary btn--sm" href="https://github.com/SphaeroX/Book2Audio"><svg aria-hidden="true"><use href="#i-gh"/></svg>GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <div class="hero" id="top">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="eyebrow">Open source · runs on your computer</span>
+        <h1>Your e-books, <em>read aloud</em> – charts and tables included.</h1>
+        <p class="lede">Book2Audio turns your own PDF, EPUB and MOBI files into audiobooks or two-voice podcasts with Google Gemini. It rewrites the text so it sounds natural when spoken and explains diagrams and tables in words.</p>
+        <div class="cta">
+          <a class="btn btn--primary" href="#start">Get started</a>
+          <a class="btn btn--secondary" href="https://github.com/SphaeroX/Book2Audio"><svg aria-hidden="true"><use href="#i-gh"/></svg>View on GitHub</a>
+        </div>
+        <p class="meta-line">Python 3.13 · FastAPI · Google Gemini · AGPL-3.0 · English and German interface</p>
+      </div>
+      <div class="video-card">
+        <video src="assets/book2audio-demo.mp4" poster="assets/book2audio-demo-poster.png" autoplay muted loop playsinline controls preload="metadata" aria-label="Demo: an e-book is uploaded, converted step by step and played back as an audiobook"></video>
+        <p class="caption">Real run: upload → analysis → script → voicing → audiobook (sped up)</p>
+      </div>
+    </div>
+  </div>
+
+  <section class="alt" id="features" aria-labelledby="features-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="features-title">More than text-to-speech</h2>
+        <p>A printed page is written for the eye. Book2Audio prepares it for the ear first, then voices it.</p>
+      </div>
+      <div class="features">
+        <article class="feature"><div class="ic"><svg aria-hidden="true"><use href="#i-text"/></svg></div><h3>Speakable rewrite</h3><p>Numbers, units and abbreviations are written out, references like “see Figure 1” become natural speech, and the meaning stays the same.</p></article>
+        <article class="feature"><div class="ic"><svg aria-hidden="true"><use href="#i-image"/></svg></div><h3>Charts and tables explained</h3><p>Diagrams and tables are analysed multimodally and described so you understand them without seeing them. Decorative images are skipped.</p></article>
+        <article class="feature"><div class="ic"><svg aria-hidden="true"><use href="#i-dial"/></svg></div><h3>Auto mode for voice and style</h3><p>Gemini reads the genre and tone of the book and picks a fitting voice and narration style – and tells you why. Or choose from 40 voices and 6 styles yourself.</p></article>
+        <article class="feature"><div class="ic"><svg aria-hidden="true"><use href="#i-mic"/></svg></div><h3>Podcast mode</h3><p>Two speakers – a host and an expert – talk about the book in a lively conversation instead of a straight reading.</p></article>
+        <article class="feature"><div class="ic"><svg aria-hidden="true"><use href="#i-book"/></svg></div><h3>PDF, EPUB and MOBI</h3><p>Headings, figures and tables are extracted; title pages, blurbs, tables of contents and imprints are skipped automatically.</p></article>
+        <article class="feature"><div class="ic"><svg aria-hidden="true"><use href="#i-lock"/></svg></div><h3>Local and private</h3><p>The app runs on 127.0.0.1. Your books stay on your machine; only the text excerpt and figures go to the Gemini API with your own key.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="how-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="how-title">How it works</h2>
+        <p>Six steps, with live progress in the browser or the command line.</p>
+      </div>
+      <ol class="steps">
+        <li><strong>Read</strong><span>Text, headings, figures and tables come out of the file; front matter is skipped.</span></li>
+        <li><strong>Analyse</strong><span>Gemini determines language, genre and tone of the book.</span></li>
+        <li><strong>Explain figures</strong><span>Charts and tables are interpreted and turned into spoken passages.</span></li>
+        <li><strong>Write the script</strong><span>An audiobook version – or a dialogue for two voices.</span></li>
+        <li><strong>Voice it</strong><span>Gemini TTS speaks the script in the chosen voice and style.</span></li>
+        <li><strong>Export</strong><span>MP3 or WAV, plus the script and all details as JSON.</span></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="alt" id="listen" aria-labelledby="listen-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="listen-title">Listen to a sample</h2>
+        <p>A short made-up non-fiction excerpt with a line chart and a table, converted in auto mode. Nothing was edited afterwards.</p>
+      </div>
+      <div class="sample">
+        <div class="card">
+          <p class="book-title">A Little Book of Heat</p>
+          <p class="book-author">Jane Doe</p>
+          <audio controls preload="none" src="assets/sample-a-little-book-of-heat.mp3"></audio>
+          <dl class="facts">
+            <dt>Voice</dt><dd>Sadaltager – knowledgeable, calm, for science</dd>
+            <dt>Style</dt><dd>warm storytelling</dd>
+            <dt>Choice</dt><dd>Auto mode, chosen by Gemini</dd>
+            <dt>File</dt><dd>MP3, 3:09 minutes</dd>
+          </dl>
+        </div>
+        <div>
+          <p class="script-before">In the book, this is just a chart with a caption. In the audiobook it becomes (excerpt):</p>
+          <figure class="passage">
+            <figcaption>Figure explained: diagram</figcaption>
+            <p id="sample-passage">The tea cools fast at first and then slows down dramatically as it nears room temperature. In a line graph, the book tracks the tea in degrees Celsius every ten minutes over one hour in a twenty-degree room. Starting at ninety degrees, it plunges to sixty in ten minutes and forty-three in twenty minutes. Then the drop flattens out to thirty-three degrees at half an hour and twenty-two degrees after a full hour, barely above the room. In the first ten minutes, the tea loses thirty degrees, fifteen times as much as the two-degree drop in the last ten minutes.</p>
+          </figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="shots-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="shots-title">A calm, focused interface</h2>
+        <p>Light and dark mode, works on small screens, keyboard accessible, and available in English and German.</p>
+      </div>
+      <div class="shots">
+        <figure class="shot"><img src="assets/screenshot-result.png" alt="Result screen: player with waveform, download button, the script with an explained figure and a panel explaining how the audiobook was voiced" loading="lazy" width="1280" height="1982"><figcaption>Result: player, download, script with explained figures, and the auto-mode reasoning</figcaption></figure>
+        <figure class="shot"><img src="assets/screenshot-result-mobile.png" alt="Result screen on a phone" loading="lazy" width="780" height="1688"><figcaption>On a phone</figcaption></figure>
+      </div>
+      <div class="shots-row">
+        <figure class="shot"><img src="assets/screenshot-config.png" alt="Configuration screen with an uploaded book, format choice and auto mode switch" loading="lazy" width="1280" height="800"><figcaption>Choose a book, format and voice – or let auto mode decide</figcaption></figure>
+        <figure class="shot"><img src="assets/screenshot-progress.png" alt="Progress screen with six steps, overall progress and the auto-mode choice" loading="lazy" width="1280" height="800"><figcaption>Live progress with the reasoning behind the voice choice</figcaption></figure>
+        <figure class="shot"><img src="assets/screenshot-result-dark.png" alt="Result screen in dark mode" loading="lazy" width="1280" height="800"><figcaption>Dark mode</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="alt" id="start" aria-labelledby="start-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="start-title">Get started</h2>
+        <p>You need <a href="https://docs.astral.sh/uv/">uv</a> and a Gemini API key from Google AI Studio. No ffmpeg required.</p>
+      </div>
+      <div class="start-grid">
+        <pre><code><span class="c"># get the code and set up the environment</span>
+git clone https://github.com/SphaeroX/Book2Audio.git
+cd Book2Audio
+uv sync
+
+<span class="c"># add your key</span>
+cp .env.example .env      <span class="c"># then set GOOGLE_API_KEY=…</span>
+
+<span class="c"># web interface on http://127.0.0.1:8000</span>
+uv run book2audio serve
+
+<span class="c"># or the command line</span>
+uv run book2audio convert my-book.epub
+uv run book2audio convert my-book.pdf --mode podcast</code></pre>
+        <div class="note">
+          <p><strong>Trial mode by design.</strong> Every run processes only the first 2,500 characters of the main text – about three minutes of audio. This keeps the cost of a run at a few cents and cannot be switched off.</p>
+          <p>Uses the paid Gemini API with your own key. Google has announced that the prices of the TTS models used will double from 1 January 2027.</p>
+          <p>Try the interface without a key: <code>BOOK2AUDIO_FAKE_LLM=1 uv run book2audio serve</code></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="faq-title">
+    <div class="wrap">
+      <div class="section-head"><h2 id="faq-title">Good to know</h2></div>
+      <details><summary>Which languages are supported?</summary><p>The audiobook keeps the language of the book – Gemini's voices are multilingual, and there are additional native German narrator and podcast voices. The interface is available in English and German and follows your browser language.</p></details>
+      <details><summary>Can it convert a whole book?</summary><p>Not in this version. Processing is capped at 2,500 characters on purpose to keep costs predictable; the audiobook ends at the end of a paragraph.</p></details>
+      <details><summary>What about scanned PDFs or DRM?</summary><p>There is no OCR for scanned PDFs, and copy-protected (DRM) files are not supported. Use books you own in an open format.</p></details>
+      <details><summary>Chapters, M4B, music?</summary><p>No chapter marks, M4B, music or sound effects – the output is a single MP3 or WAV file plus the script.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Book2Audio · licensed under AGPL-3.0 · not affiliated with Google</span>
+    <a href="https://github.com/SphaeroX/Book2Audio">github.com/SphaeroX/Book2Audio</a>
+  </div>
+</footer>
+</body>
+</html>
